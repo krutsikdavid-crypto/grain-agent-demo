@@ -135,7 +135,7 @@ async function connect(me, via) {
       const talks = $("meter").className === "agent-talks";
       if (!talks && mine > 0.06) lastLoud = performance.now();
       draw((talks ? c.getOutputVolume() : mine) * 1.8);
-      if (!heard && listenFrom && performance.now() - listenFrom > 11000) {
+      if (!heard && listenFrom && performance.now() - listenFrom > 6000) {
         listenFrom = performance.now();
         note("гучність у розмові", peak.toFixed(4));
         if (via === "webrtc" && peak < 0.01) return switchOver();
