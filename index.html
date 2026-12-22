@@ -4,36 +4,42 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0e3b47">
-<title>Голосовий агент із закупівлі зерна</title>
-<meta name="description" content="Демо: поговоріть із голосовим ШІ-агентом, який купує зерно.">
+<title>Як звучить голосовий агент</title>
+<meta name="description" content="Приклад розмови ШІ-агента з продавцем зерна і сім українських голосів на вибір.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230e3b47'/%3E%3Cpath d='M16 4c7 7 7 17 0 24-7-7-7-17 0-24z' fill='%23f4b71e'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="voices.css">
 </head>
 <body>
 <main>
-  <section id="home">
-    <h1>Поговоріть з голосовим агентом</h1>
-    <p class="lead">Ви виставили кукурудзу на продаж, і вам телефонує ШІ-агент із закупівлі. Торгуйтеся з ним, як зі звичайним покупцем.</p>
-    <div class="agents">
-      <button class="agent" data-agent="sofia"><b>Софія</b><span>жіночий голос</span><i>Почати розмову</i></button>
-      <button class="agent" data-agent="andrii"><b>Андрій</b><span>чоловічий голос</span><i>Почати розмову</i></button>
+  <h1>Послухайте, як&nbsp;звучить голосовий агент</h1>
+  <p class="lead">ШІ-агент телефонує продавцеві зерна, уточнює партію та домовляється про ціну.</p>
+
+  <section id="call" aria-labelledby="call-h">
+    <h2 id="call-h">Розмова з продавцем</h2>
+    <div class="player">
+      <button id="play" class="go" aria-label="Слухати розмову"></button>
+      <div class="track">
+        <div id="wave" aria-hidden="true"></div>
+        <input id="seek" type="range" min="0" max="100" step="0.1" value="0" aria-label="Перемотати розмову">
+      </div>
+      <p class="time"><span id="now">0:00</span><span id="msg" role="status"></span><span id="all"></span></p>
     </div>
-    <h2>Що можна сказати</h2>
-    <ul class="say"><li>«Мало, накиньте ще трохи»</li><li>«А ви хто, робот?»</li><li>«З ПДВ платите?»</li></ul>
-    <p class="note">Ви говоритимете зі штучним інтелектом. Розмова записується й триває до 4 хвилин. Ціни умовні.</p>
+    <ol id="lines"></ol>
+    <p class="note">Змодельована розмова: обидва голоси синтезовані, ціни умовні.</p>
   </section>
 
-  <section id="call" hidden>
-    <p class="who"><b id="name"></b><span id="time"></span></p>
-    <p id="status" role="status" aria-live="polite"></p>
-    <div id="meter" aria-hidden="true"></div>
-    <p id="hint"></p>
-    <div id="log" aria-live="polite"></div>
-    <div id="actions"></div>
+  <section id="voices" aria-labelledby="voices-h">
+    <h2 id="voices-h">Сім голосів на вибір</h2>
+    <p id="same">Усі кажуть ту саму фразу, тож їх легко порівняти.</p>
+    <h3>Жіночі</h3><ul id="f"></ul>
+    <h3>Чоловічі</h3><ul id="m"></ul>
   </section>
-  <details id="tech"><summary>Технічні дані</summary><pre id="diag"></pre></details>
+
+  <p class="note">Голоси ElevenLabs. Голос, темп і манеру підлаштуємо під ваші побажання. <a href="https://elevenlabs.io/text-to-speech/ukrainian" target="_blank" rel="noopener">Більше українських голосів</a></p>
 </main>
-<script src="app.js" defer></script>
+<noscript><p style="padding:0 20px 40px">Щоб послухати записи, увімкніть JavaScript.</p></noscript>
+<script src="voices.js" defer></script>
 </body>
 </html>
