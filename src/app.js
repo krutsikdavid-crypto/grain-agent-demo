@@ -1,8 +1,13 @@
 import { Conversation } from "@elevenlabs/client";
 
+// One agent, five library voices. The voice is picked when the call starts.
+const AGENT_ID = "agent_4901madgqr4kf7wsw5qyp6tqnndf";
 const AGENTS = {
-  one: { name: "Софія", id: "agent_5601mafd06jqe61s2a1728rksdd6" },   // Haiku 5.5 + Eleven v4
-  two: { name: "Софія", id: "agent_4901madgqr4kf7wsw5qyp6tqnndf" },   // Haiku 5.5 + Eleven v4 Turbo
+  yaryna: { name: "Ярина", voice: "JOQst3wrnXwBfeTEW2ts" },
+  nadiia: { name: "Надія", voice: "GyDcLo7liHxK3VGsWSgy" },
+  olha: { name: "Ольга", voice: "3HL0weH7cSeaNO5TEf03" },
+  daryna: { name: "Дарина", voice: "VRgXeW5yzeo9Vlv0JZ1A" },
+  tetiana: { name: "Тетяна", voice: "CehF7WNVJBBFzuiecmg4" },
 };
 const ORIGIN = __TEST__ ? new URLSearchParams(location.search).get("origin") || undefined : undefined;
 const $ = (id) => document.getElementById(id);
@@ -32,7 +37,7 @@ function say(role, text) {
   if (!text) return;
   const p = document.createElement("p"), b = document.createElement("b");
   if (role === "user") p.className = "me";
-  b.textContent = role === "user" ? "Ви" : agent.name;
+  b.textContent = role === "user" ? "Ви" : "Агент";
   p.append(b, text);
   $("log").append(p);
   $("log").scrollTop = $("log").scrollHeight;
@@ -87,6 +92,7 @@ async function start(a) {
   $("name").textContent = a.name; $("time").textContent = ""; $("log").replaceChildren(); $("meter").className = "";
   status("Телефонуємо вам", "Якщо браузер запитає про мікрофон, натисніть «Дозволити».");
   buttons([["Скасувати", home]]);
+  note("голос", a.name);
   note("всередині застосунку", INSIDE_APP ? "так" : "ні");
   if (!navigator.mediaDevices?.getUserMedia) return micProblem("unsupported");
   connect(me, "webrtc");
@@ -100,7 +106,8 @@ async function connect(me, via) {
   const switchOver = () => { note("перемикання", "webrtc не передав голос"); const c = convo; convo = null; c?.endSession().catch(() => {}); clearInterval(clock); cancelAnimationFrame(raf); $("log").replaceChildren(); connect(++run, "websocket"); };
   try {
     const c = await Conversation.startSession({
-      agentId: agent.id,
+      agentId: AGENT_ID,
+      overrides: { tts: { voiceId: agent.voice } },
       connectionType: via,
       connectionDelay: { default: 0, android: 600, ios: 0 },
       ...(ORIGIN ? { origin: ORIGIN } : {}),
@@ -117,7 +124,7 @@ async function connect(me, via) {
           note("пауза перед відповіддю, с", waits.join(", "));
         }
         $("meter").className = talks ? "agent-talks" : "";
-        status(talks ? `${agent.name} говорить` : "Слухаємо вас", talks ? "Можна перебивати." : "");
+        status(talks ? "Агент говорить" : "Слухаємо вас", talks ? "Можна перебивати." : "");
         if (!talks && !listenFrom) listenFrom = performance.now();
       },
       onError: (m) => { if (me === run) note("помилка", String(m)); },
@@ -158,7 +165,7 @@ async function connect(me, via) {
 function finished() {
   draw(0); levels.fill(0); draw(0); $("meter").className = "";
   status("Розмову завершено", "");
-  buttons([["Поговорити ще раз", () => start(agent), true], ["Порівняти з іншим", home]]);
+  buttons([["Поговорити ще раз", () => start(agent), true], ["Інший голос", home]]);
 }
 function ended(d) {
   run++; convo = null; clearInterval(clock); cancelAnimationFrame(raf);
