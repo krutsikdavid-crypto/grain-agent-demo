@@ -28,6 +28,7 @@ function buttons(list) {
   }));
 }
 function say(role, text) {
+  text = (text || "").replace(/\[[a-z ]+\]\s*/gi, "").trim();   // tone marks are for the voice, not for reading
   if (!text) return;
   const p = document.createElement("p"), b = document.createElement("b");
   if (role === "user") p.className = "me";
