@@ -1,8 +1,8 @@
 import { Conversation } from "@elevenlabs/client";
 
 const AGENTS = {
-  sofia: { name: "Софія", id: "agent_4901madgqr4kf7wsw5qyp6tqnndf" },
-  andrii: { name: "Андрій", id: "agent_2601madgy48xefw8zkcttnzqg18v" },
+  one: { name: "Софія", id: "agent_5601mafd06jqe61s2a1728rksdd6" },   // Eleven Realtime
+  two: { name: "Софія", id: "agent_4901madgqr4kf7wsw5qyp6tqnndf" },   // Haiku 5.5 + v4 Turbo
 };
 const ORIGIN = __TEST__ ? new URLSearchParams(location.search).get("origin") || undefined : undefined;
 const $ = (id) => document.getElementById(id);
@@ -53,42 +53,6 @@ async function stop() {
   if (c) { try { await c.endSession(); } catch { /* already closed */ } }
 }
 
-// Listens for the visitor's own voice before any paid minute is spent.
-async function checkMic(me) {
-  const Ctx = window.AudioContext || window.webkitAudioContext;
-  const ctx = new Ctx();
-  let stream;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    if (me !== run) return "stale";
-    await ctx.resume();
-    const track = stream.getAudioTracks()[0];
-    note("мікрофон", `${track.label || "без назви"}, ${track.readyState}${track.muted ? ", приглушений системою" : ""}`);
-    status("Скажіть «алло»", "Перевіряємо, чи чути вас.");
-    const an = ctx.createAnalyser(); an.fftSize = 1024;
-    ctx.createMediaStreamSource(stream).connect(an);
-    const buf = new Float32Array(an.fftSize);
-    let peak = 0, loud = 0;
-    const until = performance.now() + 9000;
-    while (performance.now() < until) {
-      await new Promise((r) => setTimeout(r, 40));
-      if (me !== run) return "stale";
-      an.getFloatTimeDomainData(buf);
-      let sum = 0; for (const x of buf) sum += x * x;
-      const rms = Math.sqrt(sum / buf.length);
-      peak = Math.max(peak, rms);
-      if (rms > 0.012) loud++;
-      draw(rms * 9);
-      if (loud >= 5) { note("рівень", peak.toFixed(4)); return "ok"; }
-    }
-    note("рівень", peak.toFixed(4) + (peak < 0.0005 ? ", повна тиша" : ""));
-    return peak < 0.0005 ? "dead" : "quiet";
-  } finally {
-    stream?.getTracks().forEach((t) => t.stop());
-    ctx.close().catch(() => {});
-  }
-}
-
 function micProblem(kind) {
   const again = ["Спробувати ще раз", () => start(agent), true];
   const back = ["Назад", home];
@@ -111,9 +75,6 @@ function micProblem(kind) {
   } else if (kind === "dead") {
     status("Мікрофон увімкнено, але звуку немає", "Найчастіше його зайняв інший застосунок. Завершіть дзвінок, диктофон або голосовий режим в іншій програмі й спробуйте ще раз.");
     buttons([again, copy, back]);
-  } else {
-    status("Вас майже не чути", "Піднесіть телефон ближче й скажіть кілька слів. Можна почати й так.");
-    buttons([again, ["Почати розмову", () => connect(++run, "webrtc")], back]);
   }
 }
 
@@ -123,33 +84,24 @@ async function start(a) {
   const me = ++run;
   show(true);
   $("name").textContent = a.name; $("time").textContent = ""; $("log").replaceChildren(); $("meter").className = "";
-  status("Вмикаємо мікрофон", "Якщо браузер запитає дозвіл, натисніть «Дозволити».");
+  status("Телефонуємо вам", "Якщо браузер запитає про мікрофон, натисніть «Дозволити».");
   buttons([["Скасувати", home]]);
   note("всередині застосунку", INSIDE_APP ? "так" : "ні");
   if (!navigator.mediaDevices?.getUserMedia) return micProblem("unsupported");
-  let res;
-  try { res = await checkMic(me); }
-  catch (e) {
-    if (me !== run) return;
-    note("помилка мікрофона", `${e.name}: ${e.message}`);
-    return micProblem(e.name === "NotFoundError" ? "missing" : e.name === "NotReadableError" ? "dead" : "denied");
-  }
-  if (res === "stale" || me !== run) return;
-  note("перевірка", res);
-  if (res !== "ok") return micProblem(res);
   connect(me, "webrtc");
 }
 
 async function connect(me, via) {
-  status("Чуємо вас, з’єднуємо", "Кілька секунд.");
   buttons([["Скасувати", home]]);
   note("зв’язок", via);
-  let heard = false, peak = 0, listenFrom = 0, began = 0;
+  let heard = false, peak = 0, listenFrom = 0, began = 0, lastLoud = 0;
+  const waits = [];
   const switchOver = () => { note("перемикання", "webrtc не передав голос"); const c = convo; convo = null; c?.endSession().catch(() => {}); clearInterval(clock); cancelAnimationFrame(raf); $("log").replaceChildren(); connect(++run, "websocket"); };
   try {
     const c = await Conversation.startSession({
       agentId: agent.id,
       connectionType: via,
+      connectionDelay: { default: 0, android: 600, ios: 0 },
       ...(ORIGIN ? { origin: ORIGIN } : {}),
       onMessage: ({ message, role }) => {
         if (me !== run) return;
@@ -159,6 +111,10 @@ async function connect(me, via) {
       onModeChange: ({ mode }) => {
         if (me !== run) return;
         const talks = mode === "speaking";
+        if (talks && lastLoud) {   // silence between the visitor's last sound and the reply
+          waits.push(((performance.now() - lastLoud) / 1000).toFixed(1)); lastLoud = 0;
+          note("пауза перед відповіддю, с", waits.join(", "));
+        }
         $("meter").className = talks ? "agent-talks" : "";
         status(talks ? `${agent.name} говорить` : "Слухаємо вас", talks ? "Можна перебивати." : "");
         if (!talks && !listenFrom) listenFrom = performance.now();
@@ -177,6 +133,7 @@ async function connect(me, via) {
       const mine = c.getInputVolume() || 0;
       peak = Math.max(peak, mine);
       const talks = $("meter").className === "agent-talks";
+      if (!talks && mine > 0.06) lastLoud = performance.now();
       draw((talks ? c.getOutputVolume() : mine) * 1.8);
       if (!heard && listenFrom && performance.now() - listenFrom > 11000) {
         listenFrom = performance.now();
@@ -190,6 +147,8 @@ async function connect(me, via) {
   } catch (e) {
     if (me !== run) return;
     note(`помилка ${via}`, `${e.name || ""} ${e.message || e}`);
+    const kind = { NotAllowedError: "denied", SecurityError: "denied", NotSupportedError: "denied", NotFoundError: "missing", NotReadableError: "dead" }[e.name];
+    if (kind) { run++; return micProblem(kind); }
     if (via === "webrtc") return connect(++run, "websocket");
     status("Не вдалося з’єднатися", "Перевірте інтернет і спробуйте ще раз. Якщо не допоможе, відкрийте «Технічні дані» внизу й надішліть знімок екрана.");
     buttons([["Спробувати ще раз", () => start(agent), true], ["Назад", home]]);
@@ -198,7 +157,7 @@ async function connect(me, via) {
 function finished() {
   draw(0); levels.fill(0); draw(0); $("meter").className = "";
   status("Розмову завершено", "");
-  buttons([["Поговорити ще раз", () => start(agent), true], ["Обрати іншого агента", home]]);
+  buttons([["Поговорити ще раз", () => start(agent), true], ["Порівняти з іншим", home]]);
 }
 function ended(d) {
   run++; convo = null; clearInterval(clock); cancelAnimationFrame(raf);
