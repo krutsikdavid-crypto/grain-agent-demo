@@ -1,8 +1,8 @@
 import { Conversation } from "@elevenlabs/client";
 
 const AGENTS = {
-  one: { name: "Софія", id: "agent_5601mafd06jqe61s2a1728rksdd6" },   // Eleven Realtime
-  two: { name: "Софія", id: "agent_4901madgqr4kf7wsw5qyp6tqnndf" },   // Haiku 5.5 + v4 Turbo
+  one: { name: "Софія", id: "agent_5601mafd06jqe61s2a1728rksdd6" },   // Haiku 5.5 + Eleven v4
+  two: { name: "Софія", id: "agent_4901madgqr4kf7wsw5qyp6tqnndf" },   // Haiku 5.5 + Eleven v4 Turbo
 };
 const ORIGIN = __TEST__ ? new URLSearchParams(location.search).get("origin") || undefined : undefined;
 const $ = (id) => document.getElementById(id);
