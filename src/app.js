@@ -1,8 +1,10 @@
 import { Conversation } from "@elevenlabs/client";
 
-// The voice, model and script live in the agent itself, so the page never has to change with them.
-const AGENT_ID = "agent_4901madgqr4kf7wsw5qyp6tqnndf";
-const SOFIIA = { name: "Софія" };
+// The voice, model and script live in the agents themselves, so the page never has to change with them.
+const CALLS = {
+  hrechka: { name: "Гречка", id: "agent_1201mahhk0befbj9gces7qvzdssy" },
+  soniashnyk: { name: "Соняшник", id: "agent_4901madgqr4kf7wsw5qyp6tqnndf" },
+};
 const ORIGIN = __TEST__ ? new URLSearchParams(location.search).get("origin") || undefined : undefined;
 const $ = (id) => document.getElementById(id);
 const BARS = 25;
@@ -31,7 +33,7 @@ function say(role, text) {
   if (!text) return;
   const p = document.createElement("p"), b = document.createElement("b");
   if (role === "user") p.className = "me";
-  b.textContent = role === "user" ? "Ви" : "Агент";
+  b.textContent = role === "user" ? "Ви" : "Софія";
   p.append(b, text);
   $("log").append(p);
   $("log").scrollTop = $("log").scrollHeight;
@@ -86,6 +88,7 @@ async function start(a) {
   $("name").textContent = a.name; $("time").textContent = ""; $("log").replaceChildren(); $("meter").className = "";
   status("Телефонуємо вам", "Якщо браузер запитає про мікрофон, натисніть «Дозволити».");
   buttons([["Скасувати", home]]);
+  note("дзвінок", a.name);
   note("всередині застосунку", INSIDE_APP ? "так" : "ні");
   if (!navigator.mediaDevices?.getUserMedia) return micProblem("unsupported");
   connect(me, "webrtc");
@@ -99,7 +102,7 @@ async function connect(me, via) {
   const switchOver = () => { note("перемикання", "webrtc не передав голос"); const c = convo; convo = null; c?.endSession().catch(() => {}); clearInterval(clock); cancelAnimationFrame(raf); $("log").replaceChildren(); connect(++run, "websocket"); };
   try {
     const c = await Conversation.startSession({
-      agentId: AGENT_ID,
+      agentId: agent.id,
       connectionType: via,
       connectionDelay: { default: 0, android: 600, ios: 0 },
       ...(ORIGIN ? { origin: ORIGIN } : {}),
@@ -116,7 +119,7 @@ async function connect(me, via) {
           note("пауза перед відповіддю, с", waits.join(", "));
         }
         $("meter").className = talks ? "agent-talks" : "";
-        status(talks ? "Агент говорить" : "Слухаємо вас", talks ? "Можна перебивати." : "");
+        status(talks ? "Софія говорить" : "Слухаємо вас", talks ? "Можна перебивати." : "");
         if (!talks && !listenFrom) listenFrom = performance.now();
       },
       onError: (m) => { if (me === run) note("помилка", String(m)); },
@@ -157,7 +160,7 @@ async function connect(me, via) {
 function finished() {
   draw(0); levels.fill(0); draw(0); $("meter").className = "";
   status("Розмову завершено", "");
-  buttons([["Поговорити ще раз", () => start(agent), true], ["На початок", home]]);
+  buttons([["Поговорити ще раз", () => start(agent), true], ["Інший дзвінок", home]]);
 }
 function ended(d) {
   run++; convo = null; clearInterval(clock); cancelAnimationFrame(raf);
@@ -167,6 +170,6 @@ function ended(d) {
     buttons([["Спробувати ще раз", () => start(agent), true], ["Назад", home]]);
   } else finished();
 }
-$("go").onclick = () => start(SOFIIA);
+document.querySelectorAll("[data-call]").forEach((b) => { b.onclick = () => start(CALLS[b.dataset.call]); });
 note("стан", "готово");
 note("версія", "23.12, голос Надія");
