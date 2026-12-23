@@ -84,7 +84,14 @@ export function understandAfter(text) {
 /** The phone's own loudspeaker picked up by the microphone. */
 export function echoOf(text, phrase) {
   const a = norm(text).trim().split(" ").filter((x) => x !== "?"), b = new Set(norm(phrase).trim().split(" "));
-  return a.length > 1 && a.filter((x) => b.has(x)).length / a.length >= 0.75;
+  return a.length > 0 && a.filter((x) => b.has(x)).length / a.length >= 0.75;
+}
+
+/** Takes our own words off the beginning when the microphone heard both the loudspeaker and the person. */
+export function withoutEcho(text, phrase) {
+  const raw = String(text).trim().split(/\s+/), key = raw.map((w) => norm(w).replace(/\?/g, "").trim()), b = new Set(norm(phrase).trim().split(" "));
+  let k = 0, hits = 0; key.forEach((w, i) => { if (b.has(w)) { hits++; if (hits / (i + 1) >= 0.75) k = i + 1; } });
+  return k >= 3 ? raw.slice(k).join(" ") : text;
 }
 
 /* ---------- the call ---------- */
@@ -114,11 +121,21 @@ export class Call {
   }
   /* words of a turn that began before the goodbye still answer the question */
   read(text) { return this.turn.done?.asked ? understand(text, true) : this.phase === "bye" ? understandAfter(text) : understand(text, this.phase === "asked"); }
-  isEcho(text, t) { return !!this.lastClip && (this.cur || t - this.lastEnd < 1500) && echoOf(text, this.lastClip.text); }
+  /* our phrase coming back through the loudspeaker: only speech that began while it sounded, never a person who spoke up later */
+  near(t) { return !!this.lastClip && (!!this.cur || (t - this.lastEnd < 1500 && this.voiceFrom < this.lastEnd + 60 && this.voiceAt < this.lastEnd + 300)); }
+  isEcho(text, t) {
+    if (!this.lastClip || !echoOf(text, this.lastClip.text)) return false;
+    return this.near(t) || (t - this.lastEnd < 2500 && words(norm(text)) >= 4);      // four of our own words in a row are ours even if something rustled in between
+  }
+  clean(text, t) {
+    if (this.turn.echo) return withoutEcho(text, this.turn.echo);
+    if (!this.near(t)) return text;
+    const x = withoutEcho(text, this.lastClip.text); if (x && x !== text) this.turn.echo = this.lastClip.text; return x || text;
+  }
 
   partial(text, t) {
     if (this.phase === "over") return;
-    this.heardAt = t;
+    this.heardAt = t; text = this.clean(text, t);
     const c = core(text); if (!c.trim() || this.isEcho(text, t)) return;
     if (this.turn.text && !norm(text).startsWith(norm(this.turn.text).slice(0, 5)) && this.turn.done && t - this.reactedAt > 1500) this.turn = this.blank();
     if (norm(text) !== norm(this.turn.text)) this.wordAt = t;
@@ -134,7 +151,8 @@ export class Call {
   goesOn(text, t) {
     const d = this.turn.done; if (!d || this.phase !== "bye" || ![3, 4].includes(this.cur.n) || t - this.cur.at > 1500 || (this.reopened || 0) > 1) return false;
     if (!(this.speaking && this.voiceFrom > this.reactedAt - 40 && t - this.voiceFrom > 200)) return false;                 // new speech, not a late word
-    const tail = words(core(text)) - words(core(this.turn.doneText)); return tail >= 1 && !NOD.test(core(text)) && !BYE.test(core(text));
+    const tail = norm(text).replace(/\?/g, " ").trim().split(/ +/).slice(norm(this.turn.doneText).replace(/\?/g, " ").trim().split(/ +/).length).join(" ");
+    return tail.split(" ").length >= 2 && !NOD.test(core(tail)) && !BYE.test(core(tail)) && !echoOf(tail, this.lastClip.text);
   }
   /* the whole sentence is known now: keep it in the journal */
   complete(text, hit) {
@@ -144,7 +162,7 @@ export class Call {
   final(text, t) {
     if (this.phase === "over") return;
     if (!String(text || "").replace(/[.…\s]/g, "")) { this.skip = true; return; }     // the service reports silence this way
-    this.heardAt = t;
+    this.heardAt = t; text = this.clean(text, t);
     const c = core(text); this.skip = false; this.waitCode = null;
     if (this.isEcho(text, t)) { this.skip = true; this.turn = this.blank(); return; }
     this.io.log("user", text, false); this.said.push(text);
@@ -177,7 +195,7 @@ export class Call {
   }
   /* early: the person may still be talking, so the turn stays open */
   react(hit, t, text = "", early = false) {
-    let { n, why } = hit; const asked = this.phase === "asked";
+    let { n, why } = hit; const asked = this.phase === "asked", heard = n;      // heard: what the words meant, even if another phrase is played
     if (n === 0) {
       if (early) { this.turn.done = { n, why, asked }; this.turn.doneText = text; } else this.turn = this.blank();
       if (why === "bye") return this.endSoon(t, 350);
@@ -196,6 +214,7 @@ export class Call {
       if (why === "модель") { if (++this.offtopic > 2) { n = 7; } }
       if (n === 5 && ++this.repeats > (why === "mute" ? 1 : 2)) { n = 4; why = "mute"; }
     }
+    if ((n === 8 && this.played.filter((x) => x === 8).length > 2) || (this.played.length > 10 && ![3, 4, 9].includes(n))) { n = this.result ? 9 : 4; why = "mute"; }      // never go round in circles
     if (n === 6 && this.played.filter((x) => x === 6).length >= 1) n = 5;             // “who is it?” is answered once, then back to the question
     if (n === 3 || n === 4) { this.result = RESULT[why] || RESULT[n === 3 ? "є" : "нема"]; }
     if (n === 7 && !this.result) this.result = RESULT["є"];
@@ -203,7 +222,7 @@ export class Call {
     const clip = this.io.choose(n, { why, greets: this.greets, greeted: this.greeted, played: this.played, silent: why === "mute" });
     if (/^Доброго/.test(clip.text)) this.greets++;
     if (this.lastSpeechEnd && text) { this.waits.push(Math.max(0, t - this.lastSpeechEnd)); this.lastSpeechEnd = 0; }
-    if (early) { this.turn.done = { n, why, asked }; this.turn.doneText = text; } else this.turn = this.blank();
+    if (early) { this.turn.done = { n: heard, why, asked }; this.turn.doneText = text; } else this.turn = this.blank();
     this.due = null; this.waitCode = null; this.reactedAt = t;
     if (n === 2) this.phase = "asked";
     if (n === 3 || n === 4 || n === 9) this.phase = "bye";
@@ -231,7 +250,7 @@ export class Call {
     if (this.phase === "over") return;
     const quiet = t - Math.max(this.voiceAt, this.speaking ? t : 0), h = this.turn.hit;
     // the greeting needs no words at all: whoever spoke up gets the question
-    if (this.phase === "hello" && !this.cur && !this.speaking && this.lastSpeechEnd > this.lastEnd - 250 && this.lastSpeechLen > 170 && quiet > (this.turn.text ? HANG[2] : 330) && !(h && h.n !== 2))
+    if (this.phase === "hello" && !this.cur && !this.speaking && (this.voiceFrom > this.lastEnd - 60 || this.lastSpeechEnd > this.lastEnd + 300) && this.lastSpeechLen > 170 && quiet > (this.turn.text ? HANG[2] : 330) && !(h && h.n !== 2))
       return this.react({ n: 2, why: "other" }, t, this.turn.text || " ", true);
     const hang = hangOf(h), calm = t - this.wordAt, deaf = this.voiceAt < this.wordAt - 900;   // deaf: words are coming, but the detector heard nothing
     const stopped = deaf ? calm >= hang + 140 : (!this.speaking && quiet >= hang) || calm >= 850;

@@ -2,7 +2,7 @@ import { Conversation } from "@elevenlabs/client";
 import { Call } from "./brain.js";
 import { CLIPS, ALL } from "./sets.js";
 
-const AGENT = "agent_5001mahxdkm7edd8awxcqwartx77", VERSION = "z4";
+const AGENT = "agent_5001mahxdkm7edd8awxcqwartx77", VERSION = "z5";
 const Q = new URLSearchParams(location.search);
 const ORIGIN = __TEST__ ? Q.get("origin") || undefined : undefined;
 const $ = (id) => document.getElementById(id);
@@ -46,7 +46,7 @@ async function ready() { audio(); await Promise.all(ALL.map(load)); }
 function hush(ms = 60) { const s = sounding; sounding = null; if (!s) return; s.node.onended = null; s.gain.gain.setTargetAtTime(0, ctx.currentTime, ms / 3000); try { s.node.stop(ctx.currentTime + ms / 1000 + 0.05); } catch { /* finished */ } }
 function sound(c, done) {
   hush(); const a = store.get(c), node = ctx.createBufferSource(), gain = ctx.createGain(), s = { node, gain };
-  node.buffer = a.buf; node.connect(gain).connect(ctx.destination); node.onended = () => { if (sounding === s) { sounding = null; done?.(); } };
+  node.buffer = a.buf; node.connect(gain).connect(ctx.destination); node.onended = () => setTimeout(() => { if (sounding === s) { sounding = null; done?.(); } }, Math.min(300, 1000 * (ctx.outputLatency || 0.03)));
   a.to ? node.start(0, a.from, a.to - a.from) : node.start(0, a.from); sounding = s;
 }
 let ring = null;
@@ -213,5 +213,8 @@ $("listen").onclick = async (e) => {
   for (const c of [CLIPS[2].hello, CLIPS[3][0], CLIPS[4][0], CLIPS[5][0], CLIPS[7][1]]) { if (me !== demo) return; await new Promise((r) => sound(c, r)); await new Promise((r) => setTimeout(r, 700)); }
   if (me === demo) { delete b.dataset.on; b.textContent = "Послухати фрази"; }
 };
+addEventListener("pagehide", () => stop());
+let away = 0;
+document.addEventListener("visibilitychange", () => { clearTimeout(away); if (document.hidden) away = setTimeout(() => call?.end(), 4000); });
 if (__TEST__) window.__call = () => call;
 note("версія", VERSION); journal();
