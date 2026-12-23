@@ -231,6 +231,8 @@ export class Call {
   }
   hold(t, ms) { if (this.due) { this.due.at = Math.max(this.due.at, t + ms); this.due.last = this.due.at + 7000; } }
   tap(text, t) { this.voiceFrom = t; this.lastSpeechEnd = 0; this.turn = this.blank(); this.final(text, t); this.skip = false; }
+  /* on the phone the person speaks first: “Алло?” gets the greeting and the question in one breath, silence gets “Доброго дня!” */
+  pickup(t) { this.t0 = t; this.lastEnd = t - 1; this.lastClip = { text: "" }; this.later(t, 1300, (x) => this.greet(x)); }
   greet(t) { this.t0 = t; this.lastClip = this.io.choose(1, {}); this.greets++; this.played.push(1); this.cur = { n: 1, at: t, until: t + this.lastClip.ms }; this.io.log("agent", this.lastClip.text); this.io.play(1, this.lastClip); }
   cut(t) { this.cur = null; this.lastEnd = t; this.io.hush(); }
   /* never cuts a recording that is still sounding */
@@ -271,4 +273,13 @@ export class Call {
     }
   }
   end() { if (this.phase === "over") return; this.phase = "over"; this.io.finish(this.result || RESULT.mute); }
+}
+
+/** Which recording fits phrase n right now. */
+export function pick(n, x, clips) {
+  const v = clips[n];
+  if (n === 2) return x.greets < 1 || (x.greets < 2 && !x.greeted) ? v.hello : v.plain;     // “Алло” is greeted first, “Доброго дня” is not
+  if (n === 5) return x.why === "short" || x.played.includes(5) ? v[1] : v[0];
+  if (n === 7) return x.played.includes(7) || x.played.includes(3) ? v[1] : v[0];
+  return v[0];
 }
