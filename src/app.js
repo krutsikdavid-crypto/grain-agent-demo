@@ -1,14 +1,8 @@
 import { Conversation } from "@elevenlabs/client";
 
-// One agent, five library voices. The voice is picked when the call starts.
+// The voice, model and script live in the agent itself, so the page never has to change with them.
 const AGENT_ID = "agent_4901madgqr4kf7wsw5qyp6tqnndf";
-const AGENTS = {
-  yaryna: { name: "Ярина", voice: "JOQst3wrnXwBfeTEW2ts" },
-  nadiia: { name: "Надія", voice: "GyDcLo7liHxK3VGsWSgy" },
-  olha: { name: "Ольга", voice: "3HL0weH7cSeaNO5TEf03" },
-  daryna: { name: "Дарина", voice: "VRgXeW5yzeo9Vlv0JZ1A" },
-  tetiana: { name: "Тетяна", voice: "CehF7WNVJBBFzuiecmg4" },
-};
+const SOFIIA = { name: "Софія" };
 const ORIGIN = __TEST__ ? new URLSearchParams(location.search).get("origin") || undefined : undefined;
 const $ = (id) => document.getElementById(id);
 const BARS = 25;
@@ -92,7 +86,6 @@ async function start(a) {
   $("name").textContent = a.name; $("time").textContent = ""; $("log").replaceChildren(); $("meter").className = "";
   status("Телефонуємо вам", "Якщо браузер запитає про мікрофон, натисніть «Дозволити».");
   buttons([["Скасувати", home]]);
-  note("голос", a.name);
   note("всередині застосунку", INSIDE_APP ? "так" : "ні");
   if (!navigator.mediaDevices?.getUserMedia) return micProblem("unsupported");
   connect(me, "webrtc");
@@ -107,7 +100,6 @@ async function connect(me, via) {
   try {
     const c = await Conversation.startSession({
       agentId: AGENT_ID,
-      overrides: { tts: { voiceId: agent.voice } },
       connectionType: via,
       connectionDelay: { default: 0, android: 600, ios: 0 },
       ...(ORIGIN ? { origin: ORIGIN } : {}),
@@ -165,7 +157,7 @@ async function connect(me, via) {
 function finished() {
   draw(0); levels.fill(0); draw(0); $("meter").className = "";
   status("Розмову завершено", "");
-  buttons([["Поговорити ще раз", () => start(agent), true], ["Інший голос", home]]);
+  buttons([["Поговорити ще раз", () => start(agent), true], ["На початок", home]]);
 }
 function ended(d) {
   run++; convo = null; clearInterval(clock); cancelAnimationFrame(raf);
@@ -175,5 +167,6 @@ function ended(d) {
     buttons([["Спробувати ще раз", () => start(agent), true], ["Назад", home]]);
   } else finished();
 }
-document.querySelectorAll(".agent").forEach((b) => { b.onclick = () => start(AGENTS[b.dataset.agent]); });
+$("go").onclick = () => start(SOFIIA);
 note("стан", "готово");
+note("версія", "23.12, голос Надія");
