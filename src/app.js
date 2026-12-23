@@ -3,8 +3,8 @@ import { Conversation } from "@elevenlabs/client";
 // The voice, model and script live in the agents themselves, so the page never has to change with them.
 const SEED = "agent_1201mahhk0befbj9gces7qvzdssy";
 const CALLS = {
-  seed1: { name: "Варіант 1", id: SEED, vars: { pytannia: "Чи можна у вас купити насіння гречки для посіву?", koly_ye: "Добре, тоді вам передзвонить наш агроном. Дякую!" } },
-  seed2: { name: "Варіант 2", id: SEED, vars: { pytannia: "Чи є у вас насіння гречки для посіву?", koly_ye: "Добре, тоді вам передзвонить наш агроном. Дуже дякую!" } },
+  seed1: { name: "Варіант 1", id: SEED, vars: { pytannia: "Скажіть… а у вас можна купить насіння гречки? На посів.", podiaka: "Спасибі!" } },
+  seed2: { name: "Варіант 2", id: SEED, vars: { pytannia: "Скажіть… а є у вас насіння гречки? На посів.", podiaka: "Дуже дякую!" } },
   soniashnyk: { name: "Соняшник", id: "agent_4901madgqr4kf7wsw5qyp6tqnndf" },
 };
 const ORIGIN = __TEST__ ? new URLSearchParams(location.search).get("origin") || undefined : undefined;
