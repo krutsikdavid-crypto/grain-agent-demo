@@ -2,7 +2,7 @@ import { Conversation } from "@elevenlabs/client";
 
 // The voice, model and script live in the agents themselves, so the page never has to change with them.
 const CALLS = {
-  hrechka: { name: "Гречка", id: "agent_1201mahhk0befbj9gces7qvzdssy" },
+  hrechka: { name: "Насіння гречки", id: "agent_1201mahhk0befbj9gces7qvzdssy" },
   soniashnyk: { name: "Соняшник", id: "agent_4901madgqr4kf7wsw5qyp6tqnndf" },
 };
 const ORIGIN = __TEST__ ? new URLSearchParams(location.search).get("origin") || undefined : undefined;
