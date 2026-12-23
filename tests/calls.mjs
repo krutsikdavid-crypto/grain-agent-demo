@@ -1,12 +1,12 @@
 // Replays whole calls on a simulated clock: the person's voice, early words, final words, the model's digit.
 import { Call } from "../src/brain.js";
-const MS = { 1: 920, 2: 2910, 3: 3030, 4: 1270, 5: 2080, 6: 1900, 7: 1530, 8: 3940, 9: 480 };
-const TXT = { 1: "Доброго дня!", 2: "Цікавить нас гречка на продаж. У вас може бути?", 3: "Добре, тоді наш агроном вам перезвонить. Дякую.", 4: "Добре, вибачте, дякую.", 5: "Гречка на продаж. У вас може бути?", 6: "Цікавить нас гречка на продаж.", 7: "Тоді наш агроном вам перезвонить.", 8: "Так, це автоматичний дзвінок, запис. А передзвонить вам людина.", 9: "Дякую." };
+const MS = { 1: 970, 2: 1955, 3: 3080, 4: 1320, 5: 1130, 6: 1955, 7: 1530, 8: 3940, 9: 480 };
+const TXT = { 1: "Доброго дня!", 2: "Цікавить нас гречка на продаж.", 3: "Добре, тоді наш агроном вам перезвонить. Дякую.", 4: "Добре, вибачте, дякую.", 5: "Гречка на продаж.", 6: "Цікавить нас гречка на продаж.", 7: "Тоді наш агроном вам перезвонить.", 8: "Так, це автоматичний дзвінок, запис. А передзвонить вам людина.", 9: "Дякую." };
 /** says: [start, words, {rate}] ; mode: "early" gives partial words, "late" only final ones */
 export function play(says, { mode = "early", model = {}, noise = 0, seed = 1, base = 500000, mic = "ok", echo = false, phone = false } = {}) {
   let T = 0; const out = [], ev = []; let rnd = seed; const r = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647;
   const c = new Call({
-    choose: (n, x) => (n === 2 && (x.greets < 1 || (x.greets < 2 && !x.greeted)) ? { text: "Доброго дня! " + TXT[2], ms: 4210 } : { text: TXT[n], ms: MS[n] }),
+    choose: (n, x) => (n === 2 && (x.greets < 1 || (x.greets < 2 && !x.greeted)) ? { text: "Доброго дня! " + TXT[2], ms: 3255 } : { text: TXT[n], ms: MS[n] }),
     play: (n, clip) => { out.push([T, "▶", n]); if (echo) loud(clip); }, hush: () => out.push([T, "×"]), log: () => {}, finish: (x) => out.push([T, "■", x.join(": ")]),
   });
   // the loudspeaker is heard by the microphone: voice activity with a short tail, sometimes even our own words

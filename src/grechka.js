@@ -2,7 +2,7 @@ import { Conversation } from "@elevenlabs/client";
 import { Call } from "./brain.js";
 import { CLIPS, ALL } from "./sets.js";
 
-const AGENT = "agent_5001mahxdkm7edd8awxcqwartx77", VERSION = "z6";
+const AGENT = "agent_5001mahxdkm7edd8awxcqwartx77", VERSION = "z7";
 const Q = new URLSearchParams(location.search);
 const ORIGIN = __TEST__ ? Q.get("origin") || undefined : undefined;
 const $ = (id) => document.getElementById(id);
@@ -22,13 +22,14 @@ function buttons(list) { $("actions").replaceChildren(...list.map(([l, f, main])
 function show(id) { for (const s of ["home", "call"]) $(s).hidden = s !== id; window.scrollTo(0, 0); }
 
 /* ---------- conversation on screen ---------- */
-let live = null;
+let live = null, lastPhrase = null;
 function say(role, text, early) {
   if (role === "user" && live) { live.lastChild.textContent = text; if (!early) live = null; return; }   // the line grows while the person speaks
   const p = document.createElement("p"), b = document.createElement("b");
   if (role === "user") p.className = "me";
   b.textContent = role === "user" ? "Ви" : "Дзвінок"; p.append(b, text); $("log").append(p); $("log").scrollTop = $("log").scrollHeight;
   if (role === "user" && early) live = p;
+  if (role !== "user") lastPhrase = p;
 }
 const BARS = 25, levels = new Array(BARS).fill(0);
 for (let i = 0; i < BARS; i++) $("meter").append(document.createElement("u"));
@@ -180,13 +181,13 @@ function talk(me, ear, s) {
     choose(n, x) {
       const v = CLIPS[n];
       if (n === 2) return x.greets < 2 && !x.greeted ? v.hello : v.plain;     // “Алло” is greeted first, “Доброго дня” is not
-      if (n === 5) return x.why === "short" || x.played.includes(5) ? v[1] : v[0];
+      if (n === 5) return x.played.includes(5) ? v[1] : v[0];
       if (n === 7) return x.played.includes(7) || x.played.includes(3) ? v[1] : v[0];
       return v[0];
     },
     play(n, clip) { status("Говорить запис", ear.an ? "Можна перебивати." : ""); $("meter").className = "agent-talks"; sound(clip, () => { if (me !== run) return; turn(); c.ended(now()); if (!ear.an && c.phase !== "bye") c.hold(now(), 25000); }); },
     hush() { hush(); turn(); },
-    log: say,
+    log: say, unsay() { lastPhrase?.remove(); },      // a phrase cut at its first word is not worth a line
     finish(result) { if (me === run) finish(c, ear, result, s, Date.now() - began); },
   }));
   buttons([["Завершити розмову", () => c.end()]]);
@@ -242,7 +243,7 @@ $("clear").onclick = (e) => { if (!sure) { sure = 1; e.target.textContent = "Т�
 $("start").onclick = () => start();
 
 /* ---------- the three phrases, one by one ---------- */
-const THREE = [["Питання", CLIPS[2].hello], ["Якщо гречка є", CLIPS[3][0]], ["Якщо гречки немає", CLIPS[4][0]]];
+const THREE = [["Початок розмови", CLIPS[2].hello], ["Якщо гречка є", CLIPS[3][0]], ["Якщо гречки немає", CLIPS[4][0]]];
 let playing = null;
 function rest() { if (playing) { delete playing.dataset.on; playing = null; } }
 $("phrases").replaceChildren(...THREE.map(([when, c]) => {
