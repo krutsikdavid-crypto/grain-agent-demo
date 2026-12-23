@@ -8,28 +8,57 @@
 <title>Дзвінок про гречку</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230e3b47'/%3E%3Cpath d='M16 4c7 7 7 17 0 24-7-7-7-17 0-24z' fill='%23f4b71e'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css?v=selo2">
-<style>.calls .listen{display:block;width:100%;margin-top:10px;padding:14px 18px;font-size:18px;font-weight:600}</style>
+<style>
+.go{display:grid;gap:10px}
+.go .main{margin:0;padding:19px 18px;font-size:21px}
+.go .plain,.tools button{padding:14px 18px;font-size:18px;font-weight:600}
+h2.big{font:700 27px/1.2 Bitter,Georgia,serif;margin:40px 0 12px}
+.card{background:var(--deep);border-radius:4px;padding:16px 16px 14px}
+.card+.card{margin-top:10px}
+.card b{display:flex;align-items:center;gap:10px;font:700 23px/1.25 Bitter,Georgia,serif}
+.card b::before{content:"";flex:none;width:11px;height:22px;background:var(--line);clip-path:polygon(50% 0,72% 12%,90% 32%,100% 50%,90% 68%,72% 88%,50% 100%,28% 88%,10% 68%,0 50%,10% 32%,28% 12%)}
+.card b[data-kind=yes]::before{background:var(--maize)}
+.card p{margin-top:6px;overflow-wrap:anywhere}
+.card .quote{color:#dfe9ec}
+.card small{display:block;margin-top:8px;font-size:15px;color:var(--soft);font-variant-numeric:tabular-nums}
+#result{margin:12px 0 0}
+#call.done #meter{display:none}
+#call.done #hint{order:2;margin:10px 0 0;color:var(--soft);font-size:16px}
+#call.done #actions{order:3;margin:18px 0 0}
+#call.done #log{order:4;flex:none;max-height:none;margin:26px 0 0}
+.empty{color:var(--soft)}
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.tools button{padding:13px 8px;font-size:16.5px}
+</style>
 </head>
 <body>
 <main>
   <section id="home">
     <h1>Дзвінок про гречку</h1>
-    <p class="lead">Ви продавець. Після «Доброго дня!» привітайтеся вголос, як по телефону. Програма слухає вас і вмикає записану фразу. Голос змінено трьома способами, інтонація та сама.</p>
-    <div class="calls" id="sets"></div>
-    <h2>Що можна відповісти</h2>
-    <ul class="say"><li>«Та є трохи, а почім берете?»</li><li>«Де ж ви раніше були, вже продав»</li><li>«А хто це? Звідки мій номер?»</li><li>«Є, але поки не продаємо»</li></ul>
-    <p class="note">Відповіді розбирає штучний інтелект. Розмова зберігається текстом, звук не записується.</p>
+    <p class="lead">Ви продавець. Привітайтеся вголос і відповідайте, як по телефону. Можна перебивати.</p>
+    <div class="go">
+      <button type="button" class="main" id="start">Почати дзвінок</button>
+      <button type="button" class="plain" id="listen">Послухати фрази</button>
+    </div>
+    <h2>Спробуйте відповісти</h2>
+    <ul class="say"><li>«Та є трохи, а почім берете?»</li><li>«Де ж ви раніше були, вже продав»</li><li>«А хто це?»</li><li>«Є, але поки не продаємо»</li></ul>
+    <h2 class="big">Журнал дзвінків</h2>
+    <p class="empty" id="empty">Після дзвінка тут з’явиться результат: чи є гречка і що сказав продавець.</p>
+    <div id="journal"></div>
+    <div class="tools" id="tools" hidden><button type="button" class="plain" id="copy">Скопіювати таблицею</button><button type="button" class="plain" id="clear">Очистити</button></div>
+    <p class="note">Журнал зберігається лише в цьому браузері. Відповіді розбирає програма зі штучним інтелектом, розмова зберігається текстом у сервісі ElevenLabs, звук не записується.</p>
   </section>
   <section id="call" hidden>
-    <p class="who"><b id="name"></b><span id="time"></span></p>
+    <p class="who"><b>Гречка на продаж</b><span id="time"></span></p>
     <p id="status" role="status" aria-live="polite"></p>
     <div id="meter" aria-hidden="true"></div>
     <p id="hint"></p>
-    <div id="log" aria-live="polite"></div>
+    <div id="result" hidden></div>
+    <div id="log"></div>
     <div id="actions"></div>
   </section>
   <details id="tech"><summary>Технічні дані</summary><pre id="diag"></pre></details>
 </main>
-<script src="grechka.js?v=z2" defer></script>
+<script src="grechka.js?v=z4" defer></script>
 </body>
 </html>
