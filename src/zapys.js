@@ -48,7 +48,7 @@ async function ready(s) {
   if (ctx.state !== "running") ctx.resume().catch(() => {});
   await Promise.all([...new Set(Object.values(s.clips).flat().map((c) => c.src))].map(audio));
 }
-const textOf = (s, n) => [].concat(s.clips[n])[0].text;
+const textOf = (s, n, next = 0) => { const a = [].concat(s.clips[n]); return a[((turnOf[n] ?? -1) + next + a.length) % a.length].text; };
 function hush() {
   const v = voice; voice = null; if (!v) return;
   clearTimeout(v.timer);
@@ -114,7 +114,7 @@ function micProblem(kind) {
   buttons(kind === "unsupported" ? [copy, back] : [again, copy, back]);
 }
 async function start(s) {
-  await stop(); set = s; const me = ++run;
+  await stop(); set = s; turnOf = {}; const me = ++run;
   show(true); $("name").textContent = s.name; $("time").textContent = ""; $("log").replaceChildren(); $("meter").className = "";
   status("Телефонуємо вам", "Якщо браузер запитає про мікрофон, натисніть «Дозволити».");
   buttons([["Скасувати", home]]);
@@ -125,7 +125,7 @@ async function start(s) {
 }
 async function connect(me, via) {
   note("зв’язок", via);
-  let asked = false, repeats = 0, closing = false, result = "Не з’ясовано", lastText = "", skip = false, open = false, mute = false, lastReact = 0;
+  let asked = false, repeats = 0, closing = false, result = "Не з’ясовано", lastText = "", skip = false, open = false, mute = false, seen = false, lastReact = 0;
   let lastLoud = 0, spoke = 0, wait = 0, peak = 0, from = 0;
   const waits = [], used = [];
   const alive = () => me === run;
@@ -136,11 +136,12 @@ async function connect(me, via) {
     if (!alive()) return;
     if (closing && (n === 3 || n === 9)) return later(600, finish);   // already said goodbye
     if (n === 2 && asked) n = 5;
-    if ((n === 5 || n === 7) && !asked) n = 2;
+    if (n >= 5 && n <= 7 && !asked) n = 2;            // the question also answers “who is it?”
     if (n === 5 && ++repeats > (silent ? 1 : 2)) { n = 4; mute = true; }
     if (n === 2) asked = true;
     if (n === 3) result = "Гречка є. Передати агроному";
     if (n === 7 && asked && !closing) result = "Гречка є, питає про умови. Передати агроному";
+    if (n === 9 && seen && result === "Не з’ясовано") result = "Гречка є. Передати агроному";
     if (n === 4) {
       const t = norm(lastText);
       result = /(не дзвон|не набира|не звон|приберіть)/.test(t) ? "Просить більше не дзвонити"
@@ -149,7 +150,7 @@ async function connect(me, via) {
     }
     closing = CLOSING.has(n); lastReact = performance.now(); open = false; clearTimeout(wait); used.push(n);
     if (lastLoud) { waits.push(((performance.now() - lastLoud) / 1000).toFixed(1)); lastLoud = 0; note("пауза перед відповіддю, с", waits.join(", ")); }
-    say("agent", textOf(set, n)); status("Звучить запис", "Можна перебивати."); $("meter").className = "agent-talks";
+    say("agent", textOf(set, n, 1)); status("Звучить запис", "Можна перебивати."); $("meter").className = "agent-talks";
     sound(set, n, () => {
       if (!alive()) return;
       $("meter").className = ""; status("Слухаємо вас"); from ||= performance.now();
@@ -166,6 +167,7 @@ async function connect(me, via) {
     if (voice && NOD.test(norm(text)) && !CLOSING.has(voice.n)) { skip = true; return; }
     if (voice && asked && HELLO.test(norm(text)) && !YES.test(norm(text))) { skip = true; return; }
     if (performance.now() - lastReact < 700 && open === "answered") { open = false; return; }  // the number came before the words
+    if (asked && /( є | єсть | есть )/.test(norm(text)) && !NO.test(norm(text))) seen = true;
     lastText = text; open = true; clearTimeout(wait);
     if (closing && BYE.test(norm(text))) { skip = true; open = false; return later(voice ? 1500 : 500, finish); }
     const n = quick(text, asked);
@@ -191,8 +193,11 @@ async function connect(me, via) {
     const began = Date.now();
     clock = setInterval(() => { const s = Math.floor((Date.now() - began) / 1000); $("time").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }, 500);
     buttons([["Завершити розмову", finish]]);
-    used.push(1); lastReact = performance.now(); say("agent", textOf(set, 1)); status("Звучить запис"); $("meter").className = "agent-talks";
-    sound(set, 1, () => { if (alive()) { $("meter").className = ""; status("Слухаємо вас"); from = performance.now(); if (!asked) later(2600, () => react(2)); } });
+    const greet = (more) => {
+      used.push(1); lastReact = performance.now(); say("agent", textOf(set, 1, 1)); status("Звучить запис"); $("meter").className = "agent-talks";
+      sound(set, 1, () => { if (!alive()) return; $("meter").className = ""; status("Слухаємо вас"); from ||= performance.now(); if (!asked) later(more ? 1700 : 1900, () => (more ? greet(false) : react(2))); });
+    };
+    greet(true);
     const tick = () => {
       if (!alive()) return;
       const mine = c.getInputVolume() || 0; peak = Math.max(peak, mine);
@@ -227,15 +232,23 @@ function over(result) {
 }
 
 /* ---------- first screen ---------- */
+let demo = 0;
+async function listen(s, b) {
+  const me = ++demo; hush(); document.querySelectorAll(".listen").forEach((x) => { x.textContent = "Послухати голос"; });
+  if (b.dataset.on) { delete b.dataset.on; return; }
+  document.querySelectorAll(".listen").forEach((x) => delete x.dataset.on); b.dataset.on = "1"; b.textContent = "Зупинити";
+  await ready(s);
+  for (const n of [1, 2, 3, 4]) {
+    if (me !== demo) return;
+    if (n === 1) turnOf[1] = -1;
+    await new Promise((r) => sound(s, n, r)); await new Promise((r) => setTimeout(r, 650));
+  }
+  if (me === demo) { b.textContent = "Послухати голос"; delete b.dataset.on; }
+}
 for (const s of SETS) {
-  const d = document.createElement("section"), h = document.createElement("h2"), p = document.createElement("p"), b = document.createElement("button");
-  h.textContent = s.name; p.textContent = s.lead; b.className = "main"; b.type = "button"; b.dataset.set = s.key; b.textContent = "Почати дзвінок"; b.onclick = () => start(s);
-  d.append(h, p, b); $("sets").append(d);
+  const d = document.createElement("section"), h = document.createElement("h2"), p = document.createElement("p"), b = document.createElement("button"), l = document.createElement("button");
+  h.textContent = s.name; p.textContent = s.lead; b.className = "main"; b.type = l.type = "button"; b.dataset.set = s.key; b.textContent = "Почати дзвінок"; b.onclick = () => { demo++; start(s); };
+  l.className = "plain listen"; l.textContent = "Послухати голос"; l.onclick = () => listen(s, l);
+  d.append(h, p, b, l); $("sets").append(d);
 }
-for (const n of [2, 3, 4, 5, 6, 7, 8]) {
-  const li = document.createElement("li"), b = document.createElement("button");
-  b.type = "button"; b.className = "phrase"; b.textContent = textOf(SETS[0], n);
-  b.onclick = async () => { await ready(SETS[0]); sound(SETS[0], n, () => b.classList.remove("on")); document.querySelectorAll(".phrase.on").forEach((x) => x.classList.remove("on")); b.classList.add("on"); };
-  li.append(b); $("phrases").append(li);
-}
-note("версія", "23.12, записи");
+note("версія", "23.12, справжній запис");
