@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0e3b47">
+<title>Дзвінок про гречку</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230e3b47'/%3E%3Cpath d='M16 4c7 7 7 17 0 24-7-7-7-17 0-24z' fill='%23f4b71e'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css?v=selo2">
+<style>.phrase{display:block;width:100%;text-align:left;background:none;padding:12px 0;min-height:48px}.phrase.on{color:var(--maize)}#phrases li{padding:0}</style>
+</head>
+<body>
+<main>
+  <section id="home">
+    <h1>Дзвінок про гречку</h1>
+    <p class="lead">Ви продавець. Після «Доброго дня!» привітайтеся вголос, як по телефону. Далі програма слухає вас і вмикає записану фразу.</p>
+    <div class="calls" id="sets"></div>
+    <h2>Що можна відповісти</h2>
+    <ul class="say"><li>«Та є трохи, а почім берете?»</li><li>«Де ж ви раніше були, вже продав»</li><li>«А хто це? Звідки мій номер?»</li><li>«Є, але поки не продаємо»</li></ul>
+    <h2>Послухати фрази</h2>
+    <ul class="say" id="phrases"></ul>
+    <p class="note">Відповіді розбирає штучний інтелект. Розмова зберігається текстом, звук не записується.</p>
+  </section>
+  <section id="call" hidden>
+    <p class="who"><b id="name"></b><span id="time"></span></p>
+    <p id="status" role="status" aria-live="polite"></p>
+    <div id="meter" aria-hidden="true"></div>
+    <p id="hint"></p>
+    <div id="log" aria-live="polite"></div>
+    <div id="actions"></div>
+  </section>
+  <details id="tech"><summary>Технічні дані</summary><pre id="diag"></pre></details>
+</main>
+<script src="grechka.js?v=z1" defer></script>
+</body>
+</html>
