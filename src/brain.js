@@ -89,12 +89,17 @@ export function echoOf(text, phrase) {
   return a.length > 0 && a.filter((x) => b.has(x)).length / a.length >= 0.75;
 }
 
-/** Takes our own words off the beginning when the microphone heard both the loudspeaker and the person. */
+/** Takes our own words off the beginning when the microphone heard both the loudspeaker and the person: “…на продаж є у вас є” → “є”. */
 export function withoutEcho(text, phrase) {
-  const raw = String(text).trim().split(/\s+/), key = raw.map((w) => norm(w).replace(/\?/g, "").trim()), b = new Set(norm(phrase).trim().split(" "));
-  let k = 0, hits = 0; key.forEach((w, i) => { if (b.has(w)) { hits++; if (hits / (i + 1) >= 0.75) k = i + 1; } });
+  const raw = String(text).trim().split(/\s+/), key = raw.map((w) => norm(w).replace(/\?/g, "").trim()), ours = norm(phrase).replace(/\?/g, " ").trim().split(/ +/);
+  let at = 0, k = 0, hits = 0;
+  for (let i = 0; i < key.length && at < ours.length; i++) {      // follow the phrase word by word; a few may be misheard or missing
+    const j = ours.indexOf(key[i], at); if (j < 0 || (hits && j > at + 3)) continue;
+    at = j + 1; hits++; if (hits / (i + 1) >= 0.6) k = i + 1;
+  }
   return k >= 3 ? raw.slice(k).join(" ") : text;
 }
+const SURE = /^ ((та|ну|а|о|так|да|є|есть|єсть|нема|немає|нет|нету|ні|у|в|нас|мене) )+$/;      // too short to be our whole phrase, so it is an answer
 
 /* ---------- the call ---------- */
 const RESULT = {
@@ -126,13 +131,14 @@ export class Call {
   /* our phrase coming back through the loudspeaker: only speech that began while it sounded, never a person who spoke up later */
   near(t) { return !!this.lastClip && (!!this.cur || (t - this.lastEnd < 1500 && this.voiceFrom < this.lastEnd + 60 && this.voiceAt < this.lastEnd + 300)); }
   isEcho(text, t) {
-    if (!this.lastClip || !echoOf(text, this.lastClip.text)) return false;
+    if (!this.lastClip || SURE.test(norm(text).replace(/\?/g, "").replace(/ +/g, " ")) || !echoOf(text, this.lastClip.text)) return false;
     return this.near(t) || (t - this.lastEnd < 2500 && words(norm(text)) >= 4);      // four of our own words in a row are ours even if something rustled in between
   }
   clean(text, t) {
     if (this.turn.echo) return withoutEcho(text, this.turn.echo);
-    if (!this.near(t)) return text;
-    const x = withoutEcho(text, this.lastClip.text); if (x && x !== text) this.turn.echo = this.lastClip.text; return x || text;
+    if (!this.lastClip || (!this.near(t) && t - this.lastEnd > 2500)) return text;
+    const x = withoutEcho(text, this.lastClip.text); if (!x || x === text || (!this.near(t) && words(norm(text)) - words(norm(x)) < 4)) return text;
+    this.turn.echo = this.lastClip.text; return x;
   }
 
   partial(text, t) {

@@ -1,8 +1,8 @@
 // Real recordings, one timbre, original melody and timing. Phrase numbers are the same in every variant.
 // Phrase 8 is still a temporary voice: that line has not been recorded yet.
 const T = "https://elevenlabsusercontent.com/database/workspace/b5fd52ee1c2d4797ad4b82b36b0c1416/content_generation/HfwmAYjcFicdhVVJaGmg/pWBj9a3kPRVEYMxM2H3z/content.mp3?Expires=1798135200&KeyName=assets-cdn-key-1&Signature=rAFh1Sa3dyX1nqzEZVOeFUrCFiU=";
-const c = (k, text) => ({ text, src: `zapys/${k}.mp3?8` });
-const HI = "Доброго дня!", ASK = "Цікавить нас гречка на продаж.", MAY = "У вас може бути?", SEED = "Нас цікавить насіння гречки для посіву.";
+const c = (k, text) => ({ text, src: `zapys/${k}.mp3?9` });
+const HI = "Доброго дня!", ASK = "Цікавить нас гречка на продаж.", MAY = "У вас може бути?", YOU = "Є у вас?", SEED = "Нас цікавить насіння гречки для посіву.";
 const ask = c("2", ASK), later = [c("7", "Тоді наш агроном вам перезвонить."), c("7b", "Тоді я ваш телефончик передам нашому агроному, він вам перезвонить.")];
 
 export const CLIPS = {
@@ -13,12 +13,13 @@ export const CLIPS = {
   5: [c("5", "Гречка на продаж."), ask],
   6: [ask],
   7: later,
-  8: [{ text: "Так, це автоматичний дзвінок, запис. А передзвонить вам людина.", src: T, from: 20.68, to: 24.62, spare: "zapys/8.mp3?8" }],
+  8: [{ text: "Так, це автоматичний дзвінок, запис. А передзвонить вам людина.", src: T, from: 20.68, to: 24.62, spare: "zapys/8.mp3?9" }],
   9: [c("9", "Дякую.")],
 };
 /** The first one is the main one; the others change only what differs. */
 export const VARIANTS = [
   { id: "main", name: "Основний варіант", clips: CLIPS },
+  { id: "vas", name: "«Є у вас?» наприкінці", clips: { ...CLIPS, 2: { plain: c("e2", `${ASK} ${YOU}`), hello: c("e2g", `${HI} ${ASK} ${YOU}`) }, 5: [c("e5", `Гречка на продаж. ${YOU}`), c("e5b", YOU)] } },
   { id: "pytannia", name: "«У вас може бути?» наприкінці", clips: { ...CLIPS, 2: { plain: c("q2", `${ASK} ${MAY}`), hello: c("q2g", `${HI} ${ASK} ${MAY}`) }, 5: [c("q5", `Гречка на продаж. ${MAY}`), c("q5b", MAY)] } },
   { id: "telefon", name: "«Передам ваш телефончик»", clips: { ...CLIPS, 3: [c("t3", "Добре, тоді я ваш телефончик передам нашому агроному, він вам перезвонить. Дякую.")], 4: [c("t4", "Вибачте, дякую.")] } },
   { id: "posiv", name: "Насіння для посіву", clips: { ...CLIPS, 1: [c("n1", HI)], 2: { plain: c("n2", `${SEED} ${MAY}`), hello: c("n2g", `${HI} ${SEED} ${MAY}`) }, 3: [c("n3", "Добре, тоді наш агроном вам перезвонить. Дуже вам дякую.")], 4: [c("t4", "Вибачте, дякую.")],

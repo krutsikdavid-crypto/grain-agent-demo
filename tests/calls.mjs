@@ -3,10 +3,10 @@ import { Call } from "../src/brain.js";
 const MS = { 1: 970, 2: 1955, 3: 3080, 4: 1320, 5: 1130, 6: 1955, 7: 1530, 8: 3940, 9: 480 };
 const TXT = { 1: "Доброго дня!", 2: "Цікавить нас гречка на продаж.", 3: "Добре, тоді наш агроном вам перезвонить. Дякую.", 4: "Добре, вибачте, дякую.", 5: "Гречка на продаж.", 6: "Цікавить нас гречка на продаж.", 7: "Тоді наш агроном вам перезвонить.", 8: "Так, це автоматичний дзвінок, запис. А передзвонить вам людина.", 9: "Дякую." };
 /** says: [start, words, {rate}] ; mode: "early" gives partial words, "late" only final ones */
-export function play(says, { mode = "early", model = {}, noise = 0, seed = 1, base = 500000, mic = "ok", echo = false, phone = false } = {}) {
+export function play(says, { mode = "early", model = {}, noise = 0, seed = 1, base = 500000, mic = "ok", echo = false, phone = false, tail = "" } = {}) {
   let T = 0; const out = [], ev = []; let rnd = seed; const r = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647;
   const c = new Call({
-    choose: (n, x) => (n === 2 && (x.greets < 1 || (x.greets < 2 && !x.greeted)) ? { text: "Доброго дня! " + TXT[2], ms: 3255 } : { text: TXT[n], ms: MS[n] }),
+    choose: (n, x) => (n === 2 && (x.greets < 1 || (x.greets < 2 && !x.greeted)) ? { text: "Доброго дня! " + TXT[2] + tail, ms: 3255 + (tail ? 760 : 0) } : { text: TXT[n] + (n === 2 || n === 5 ? tail : ""), ms: MS[n] + (tail && (n === 2 || n === 5) ? 760 : 0) }),
     play: (n, clip) => { out.push([T, "▶", n]); if (echo) loud(clip); }, hush: () => out.push([T, "×"]), log: () => {}, finish: (x) => out.push([T, "■", x.join(": ")]),
   });
   // the loudspeaker is heard by the microphone: voice activity with a short tail, sometimes even our own words
@@ -70,6 +70,12 @@ if (process.argv[1].endsWith("calls.mjs")) {
   show("слухаю, нема", [[400, "Так, слухаю"], [7000, "Нема вже"]], { phone: true });
   show("доброго дня, хто це", [[300, "Доброго дня"], [6600, "А хто це?"], [10500, "Є"]], { phone: true });
   show("підняли й мовчать", [[4200, "Алло"], [10800, "Є"]], { phone: true });
+}
+if (process.argv[1].endsWith("calls.mjs")) {
+  console.log("\nфраза з «Є у вас?» і луна:");
+  const E = " Є у вас?", L = [["мовчить", [], "1 2 5 4"], ["є", [[1700, "Алло"], [6700, "Є"]], "1 2 3"], ["є, одразу за фразою", [[1700, "Алло"], [6330, "Є"]], "1 2 3"], ["є, поверх кінця", [[1700, "Алло"], [6050, "Та є"]], "1 2 3"], ["нема", [[1700, "Алло"], [6700, "Нема"]], "1 2 4"], ["разом із луною", [[1700, "Алло"], [6400, "є", { after: "Доброго дня! Цікавить нас гречка на продаж. Є у вас?" }]], "1 2 3"], ["у нас є", [[1700, "Доброго дня"], [5400, "У нас є"]], "1 2 3"]];
+  const seen = {}; let bad = 0; for (const [n, says, want] of L) for (const mode of ["early", "late"]) for (const echo of [true, false]) for (let seed = 1; seed < 25; seed++) { const x = play(says, { mode, echo, seed, tail: E }); if (x.seq !== want || !x.done) { bad++; const k = n + mode + echo; seen[k] = (seen[k] || 0) + 1; if (seen[k] === 1) console.log("  !!", n, mode, echo ? "луна" : "", x.seq, "|", x.out.map((e) => e.join(" ")).join(" | ")); } }
+  console.log(`  ${L.length * 96} дзвінків, збоїв ${bad}`);
 }
 
 // random calls: nothing may hang, repeat itself endlessly or crash
