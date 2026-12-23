@@ -2,19 +2,23 @@ import { Conversation } from "@elevenlabs/client";
 import { Call } from "./brain.js";
 import { CLIPS, ALL } from "./sets.js";
 
-const AGENT = "agent_5001mahxdkm7edd8awxcqwartx77", VERSION = "z5";
+const AGENT = "agent_5001mahxdkm7edd8awxcqwartx77", VERSION = "z6";
 const Q = new URLSearchParams(location.search);
 const ORIGIN = __TEST__ ? Q.get("origin") || undefined : undefined;
 const $ = (id) => document.getElementById(id);
 const ua = navigator.userAgent;
 const INSIDE_APP = /; wv\)|FBAN|FBAV|Instagram|Telegram|Viber|Line\/|GSA\//i.test(ua);
-let run = 0, convo = null, ctx = null, raf = 0, call = null, prev = "", demo = 0;
+const PHONE = (/iPhone|iPad/.exec(ua) || /Android/.exec(ua) || ["комп’ютер"])[0] + " " + ((/(?:OS|Android) ([\d_.]+)/.exec(ua) || [])[1] || "") + " " + ((/(CriOS|SamsungBrowser|MiuiBrowser|OPR|YaBrowser|Firefox|FxiOS|Edg|Chrome|Version)\/[\d]+/.exec(ua) || [])[0] || "");
+let run = 0, convo = null, ctx = null, raf = 0, call = null, demo = 0;
 const diag = {};
 const now = () => performance.now();
+const save = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private window */ } };
+const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+let prev = read("grechka-prev") || "";
 function note(k, v) { diag[k] = v; $("diag").textContent = Object.entries({ ...diag, браузер: ua }).map(([a, b]) => `${a}: ${b}`).join("\n"); }
 function status(t, hint = "") { $("status").textContent = t; $("hint").textContent = hint; }
-function button(label, fn, main) { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.className = main ? "main" : "plain"; b.onclick = fn; return b; }
-function buttons(list) { $("actions").replaceChildren(...list.map((x) => button(...x))); }
+function button(label, fn, cls) { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.className = cls || "plain"; b.onclick = fn; return b; }
+function buttons(list) { $("actions").replaceChildren(...list.map(([l, f, main]) => button(l, f, main ? "main" : "plain"))); }
 function show(id) { for (const s of ["home", "call"]) $(s).hidden = s !== id; window.scrollTo(0, 0); }
 
 /* ---------- conversation on screen ---------- */
@@ -34,19 +38,20 @@ function draw(v) { levels.shift(); levels.push(Math.min(1, v)); bars.forEach((b,
 /* ---------- recordings ---------- */
 const store = new Map();
 let sounding = null;
-async function fetchClip(url) { const r = await fetch(url); if (!r.ok) throw new Error(`${r.status}`); return ctx.decodeAudioData(await r.arrayBuffer()); }
+async function fetchClip(url) { const r = await fetch(url); if (!r.ok) throw new Error(`${r.status}`); const b = await r.arrayBuffer(); return new Promise((ok, no) => { const p = ctx.decodeAudioData(b, ok, no); p?.then?.(ok, no); }); }
 async function load(c) {
   if (store.has(c)) return;
   try { store.set(c, { buf: await fetchClip(c.src), from: c.from || 0, to: c.to }); }
-  catch (e) { if (!c.spare) throw e; note("запасний запис", e.message); store.set(c, { buf: await fetchClip(c.spare), from: 0 }); }
+  catch (e) { if (!c.spare) throw e; note("запасний запис", e?.message || "немає"); store.set(c, { buf: await fetchClip(c.spare), from: 0 }); }
   const s = store.get(c); c.ms = Math.round(((s.to || s.buf.duration) - s.from) * 1000);
 }
 function audio() { ctx ||= new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" }); if (ctx.state !== "running") ctx.resume().catch(() => {}); return ctx; }
 async function ready() { audio(); await Promise.all(ALL.map(load)); }
 function hush(ms = 60) { const s = sounding; sounding = null; if (!s) return; s.node.onended = null; s.gain.gain.setTargetAtTime(0, ctx.currentTime, ms / 3000); try { s.node.stop(ctx.currentTime + ms / 1000 + 0.05); } catch { /* finished */ } }
 function sound(c, done) {
-  hush(); const a = store.get(c), node = ctx.createBufferSource(), gain = ctx.createGain(), s = { node, gain };
-  node.buffer = a.buf; node.connect(gain).connect(ctx.destination); node.onended = () => setTimeout(() => { if (sounding === s) { sounding = null; done?.(); } }, Math.min(300, 1000 * (ctx.outputLatency || 0.03)));
+  hush(); audio(); const a = store.get(c), node = ctx.createBufferSource(), gain = ctx.createGain(), s = { node, gain };
+  node.buffer = a.buf; node.connect(gain).connect(ctx.destination);
+  node.onended = () => setTimeout(() => { if (sounding === s) { sounding = null; done?.(); } }, Math.min(300, 1000 * (ctx.outputLatency || 0.03)));   // the loudspeaker lags behind the audio clock
   a.to ? node.start(0, a.from, a.to - a.from) : node.start(0, a.from); sounding = s;
 }
 let ring = null;
@@ -57,27 +62,31 @@ function ringing(on) {   // the tone heard while a call is being connected
   const beep = () => { const t = ctx.currentTime; g.gain.setTargetAtTime(0.05, t, 0.01); g.gain.setTargetAtTime(0, t + 1, 0.01); };
   beep(); ring = { osc, timer: setInterval(beep, 4000) };
 }
+/* the service's own voice must never be heard; iPhones ignore volume, so its players are muted outright */
+const still = () => { for (const a of document.querySelectorAll("audio")) if (!a.muted) { a.muted = true; a.volume = 0; } };
+new MutationObserver(still).observe(document.body, { childList: true });
 
-/* ---------- microphone: is somebody speaking right now ---------- */
-let stream = null;
-if (navigator.mediaDevices?.getUserMedia) {
-  const ask = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-  navigator.mediaDevices.getUserMedia = async (c) => { const s = await ask(c); if (s.getAudioTracks().length) stream = s; return s; };
-}
-class Ear {
-  constructor() { this.floor = 0.004; this.level = 0; this.run = 0; this.peak = 0; this.on = false; this.low = 1; this.count = 0; this.lows = []; }
-  attach() {
-    if (this.stream === stream || !stream || stream.getAudioTracks()[0]?.readyState !== "live") return;
-    this.src?.disconnect(); this.stream = stream;
+/* ---------- microphone ---------- */
+const MD = navigator.mediaDevices; window.__md = MD;                       // held on purpose: Safari forgets the wrapper below otherwise
+const openNative = MD?.getUserMedia?.bind(MD);
+let mine = null;                                                            // the only real capture on the page
+const alive = (s) => s?.getAudioTracks()[0]?.readyState === "live";
+if (openNative) MD.getUserMedia = async (c) => (c?.audio && alive(mine) ? new MediaStream(mine.getAudioTracks().map((t) => t.clone())) : openNative(c));
+async function openMic() { if (!alive(mine)) mine = await openNative({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); return mine; }
+function closeMic() { mine?.getTracks().forEach((t) => t.stop()); mine = null; }
+class Ear {   // is somebody speaking right now
+  constructor(stream) {
+    Object.assign(this, { floor: 0.004, level: 0, run: 0, peak: 0, on: false, low: 1, count: 0, lows: [] }); if (!stream) return;
+    this.track = stream.getAudioTracks()[0];
     this.src = ctx.createMediaStreamSource(stream); this.an = ctx.createAnalyser(); this.an.fftSize = 1024; this.an.smoothingTimeConstant = 0; this.src.connect(this.an); this.buf = new Float32Array(1024);
   }
-  calm() { this.floor = this.floor * 0.85 + this.level * 0.15; }            // the service is sure nobody speaks
+  calm() { if (this.an) this.floor = Math.max(0.0006, this.floor * 0.85 + this.level * 0.15); }     // the service is sure nobody speaks
   hear(loud) {   // loud: a recording is sounding, so its echo must not count
-    this.attach(); if (!this.an) return false;
+    if (!this.an) return false;
     this.an.getFloatTimeDomainData(this.buf); let e = 0; for (const x of this.buf) e += x * x; const v = (this.level = Math.sqrt(e / this.buf.length));
     this.peak = Math.max(this.peak, v);
     this.floor = v < this.floor ? this.floor * 0.7 + v * 0.3 : Math.min(this.floor * 1.0006 + 0.0000005, 0.05);
-    if (!loud) {
+    if (!loud) {   // background noise is measured from the quietest moments of the last two seconds
       this.low = Math.min(this.low, v);
       if (++this.count >= 6) { this.lows.push(this.low); if (this.lows.length > 22) this.lows.shift(); this.low = 1; this.count = 0; }
       const base = this.lows.length > 12 ? Math.min(...this.lows) : 0; if (base > this.floor) this.floor += (base - this.floor) * 0.12;
@@ -87,109 +96,135 @@ class Ear {
     this.run = v > start ? this.run + 1 : v > stay && this.on ? this.run : 0;
     this.on = this.on ? v > stay : this.run >= 2; return this.on;
   }
+  dead() { return !this.an || this.peak < 0.0008; }                          // not even a rustle: the phone gives no sound at all
+  close() { this.src?.disconnect(); }
 }
 
 /* ---------- the call ---------- */
 async function stop() {
-  run++; cancelAnimationFrame(raf); hush(); ringing(false); call = null;
+  run++; cancelAnimationFrame(raf); hush(); ringing(false); call = null; quick(null);
   const c = convo; convo = null; if (c) { try { await c.endSession(); } catch { /* closed */ } }
+  if (!convo) closeMic();
 }
 const home = () => { stop(); show("home"); journal(); };
+const copyLink = ["Скопіювати адресу", async (e) => { try { await navigator.clipboard.writeText(location.href); e.target.textContent = "Адресу скопійовано"; } catch { e.target.textContent = location.href; } }];
 function micProblem(kind) {
-  const again = ["Спробувати ще раз", start, true], back = ["Назад", home];
-  const copy = ["Скопіювати адресу", async (e) => { try { await navigator.clipboard.writeText(location.href); e.target.textContent = "Адресу скопійовано"; } catch { e.target.textContent = location.href; } }];
   ringing(false); draw(0);
-  if (kind === "denied") status("Немає доступу до мікрофона", INSIDE_APP ? "Сторінку відкрито всередині іншого застосунку. Скопіюйте адресу й відкрийте її в Chrome або Safari." : "Дозвольте мікрофон для цього сайту в налаштуваннях браузера й спробуйте ще раз.");
-  else if (kind === "missing") status("Мікрофон не знайдено", "Підключіть мікрофон або відкрийте сторінку на телефоні.");
-  else if (kind === "unsupported") status("Цей браузер не дає мікрофон", "Скопіюйте адресу й відкрийте її в Chrome або Safari.");
-  else status("Мікрофон увімкнено, але звуку немає", "Завершіть дзвінок, диктофон або голосовий режим в іншій програмі й спробуйте ще раз.");
-  buttons(kind === "unsupported" ? [copy, back] : [again, copy, back]);
+  if (kind === "missing") status("Мікрофон не знайдено", "Можна відповідати кнопками або відкрити сторінку на іншому телефоні.");
+  else if (kind === "unsupported") status("Цей браузер не дає мікрофон", "Скопіюйте адресу й відкрийте її в Chrome або Safari. Або відповідайте кнопками.");
+  else status("Немає доступу до мікрофона", INSIDE_APP ? "Сторінку відкрито всередині іншого застосунку. Скопіюйте адресу й відкрийте її в Chrome або Safari. Або відповідайте кнопками." : "Дозвольте мікрофон для цього сайту в налаштуваннях браузера. Або відповідайте кнопками.");
+  buttons([["Відповідати кнопками", () => start("tap"), true], ["Спробувати з мікрофоном", () => start()], copyLink, ["Назад", home]]);
 }
 function broken(text = "Не вдалося з’єднатися") {
   stop(); $("meter").className = "";
   status(text, "Перевірте інтернет і спробуйте ще раз. Якщо не допоможе, відкрийте «Технічні дані» внизу й надішліть знімок екрана.");
-  buttons([["Спробувати ще раз", start, true], ["Назад", home]]);
+  buttons([["Спробувати ще раз", () => start(), true], ["Назад", home]]);
 }
-async function start() {
-  demo++; await stop(); const me = ++run;
+/* answers for those who cannot or do not want to speak */
+const REPLIES = { hello: ["Алло, слухаю"], asked: ["Є трохи", "Вже немає", "А почім берете?", "А хто це?"] };
+let shown = "";
+function quick(c) {
+  const key = c ? c.phase : ""; if (key === shown) return; shown = key; const list = REPLIES[key] || [];
+  $("quick").hidden = !list.length; $("chips").replaceChildren(...list.map((t) => button(t, () => { if (call === c) { taps++; c.tap(t, now()); quick(c); } }, "chip")));
+}
+let taps = 0;
+async function start(mode) {
+  demo++; await stop(); const me = ++run; taps = 0;
   show("call"); $("time").textContent = ""; $("log").replaceChildren(); $("result").hidden = true; $("meter").className = ""; $("call").className = ""; live = null;
-  status("З’єднуємо", "Якщо браузер запитає про мікрофон, натисніть «Дозволити».");
+  status("З’єднуємо", mode === "tap" ? "" : "Якщо браузер запитає про мікрофон, натисніть «Дозволити».");
   buttons([["Скасувати", home]]);
-  note("версія", VERSION); note("всередині застосунку", INSIDE_APP ? "так" : "ні");
-  if (!navigator.mediaDevices?.getUserMedia) return micProblem("unsupported");
-  try { audio(); ringing(true); await ready(); } catch (e) { note("записи", e.message); if (me === run) broken("Не вдалося завантажити записи"); return; }
-  if (me === run) connect(me, "webrtc");
-}
-async function connect(me, via) {
-  note("зв’язок", via);
-  const alive = () => me === run, ear = new Ear(); let early = 0, first = 0, quiet = 0, began = 0;
-  const c = new Call({
-    choose(n, x) {
-      const s = CLIPS[n];
-      if (n === 2) return x.greets < 2 && !x.greeted ? s.hello : s.plain;     // “Алло” is greeted first, “Доброго дня” is not
-      if (n === 5) return x.why === "short" || x.played.includes(5) ? s[1] : s[0];
-      if (n === 7) return x.played.includes(7) || x.played.includes(3) ? s[1] : s[0];
-      return s[0];
-    },
-    play(n, clip) { status("Говорить запис", "Можна перебивати."); $("meter").className = "agent-talks"; sound(clip, () => { if (!alive()) return; heard(); c.ended(now()); }); },
-    hush() { hush(); heard(); },
-    log: say,
-    finish(result) { if (alive()) finish(me, c, ear, result, via, early, Date.now() - began); },
-  });
-  const heard = () => { $("meter").className = ""; status("Слухаємо вас"); };
+  note("версія", VERSION); note("пристрій", PHONE.trim()); note("всередині застосунку", INSIDE_APP ? "так" : "ні");
+  let stream = null;
   try {
-    const s = await Conversation.startSession({
-      agentId: AGENT, connectionType: via, connectionDelay: { default: 0, android: 600, ios: 0 }, ...(ORIGIN ? { origin: ORIGIN } : {}),
-      dynamicVariables: { storinka: VERSION, poperednii: prev || "-" },
+    audio(); ringing(true); const clips = ready(); clips.catch(() => {});
+    if (mode !== "tap") {
+      if (!openNative) { await clips; return me === run && micProblem("unsupported"); }
+      try { stream = await openMic(); } catch (e) { note("мікрофон", `${e.name || ""} ${e.message || ""}`); if (me === run) micProblem(e.name === "NotFoundError" ? "missing" : "denied"); return; }
+      if (me !== run) return;
+    }
+    await clips;
+  } catch (e) { note("записи", e?.message || String(e)); if (me === run) broken("Не вдалося завантажити записи"); return; }
+  if (me !== run) return;
+  if (!stream) { ringing(false); return talk(me, new Ear(null), { via: "кнопки", early: 0, words: 0 }); }
+  const t = stream.getAudioTracks()[0]; note("мікрофон", `${t.label || "без назви"}; вимкнено системою: ${t.muted ? "так" : "ні"}`);
+  connect(me, new Ear(stream), "webrtc");
+}
+async function connect(me, ear, via) {
+  note("зв’язок", via); const s = { via, early: 0, words: 0, quiet: 0 }, on = () => me === run && call;
+  try {
+    const x = await Conversation.startSession({
+      agentId: AGENT, connectionType: via, connectionDelay: { default: 0, android: 0, ios: 0 }, ...(ORIGIN ? { origin: ORIGIN } : {}),
+      dynamicVariables: { storinka: VERSION, poperednii: prev || "-", prystrii: `${PHONE.trim()}; ${diag["мікрофон"] || "-"}; ${INSIDE_APP ? "у застосунку" : "браузер"}`.slice(0, 180) },
       onIncomingEvent: (e) => {
-        if (!alive() || !began) return;
-        if (e.type === "tentative_user_transcript") { early++; c.partial((e.tentative_user_transcription_event?.user_transcript || "").trim(), now()); }
-        else if (e.type === "vad_score") { quiet = (e.vad_score_event?.vad_score ?? 1) < 0.15 ? quiet + 1 : 0; if (quiet >= 3 && !sounding) ear.calm(); }
+        if (!on()) return;
+        if (e.type === "tentative_user_transcript") { s.early++; call.partial((e.tentative_user_transcription_event?.user_transcript || "").trim(), now()); }
+        else if (e.type === "vad_score") { s.quiet = (e.vad_score_event?.vad_score ?? 1) < 0.15 ? s.quiet + 1 : 0; if (s.quiet >= 3 && !sounding) ear.calm(); }
       },
-      onMessage: ({ message, role }) => { if (!alive() || !began) return; role === "user" ? c.final((message || "").trim(), now()) : c.code(+(/[2-9]/.exec(message || "") || [0])[0], now()); },
-      onError: (m) => { if (alive()) note("помилка", String(m)); },
-      onDisconnect: (d) => { if (!alive()) return; note("завершення", `${d?.reason || ""} ${d?.message || ""}`.trim()); d?.reason === "error" ? broken("Зв’язок обірвався") : c.end(); },
+      onMessage: ({ message, role }) => { if (!on()) return; const text = (message || "").trim(); if (role === "user") { if (/[a-zа-яіїєґ]/i.test(text)) s.words++; call.final(text, now()); } else call.code(+(/^\s*([2-9])\b/.exec(text) || [0, 0])[1], now()); },
+      onError: (m) => { if (me === run) note("помилка", String(m)); },
+      onDisconnect: (d) => { if (me !== run) return; note("завершення", `${d?.reason || ""} ${d?.message || ""}`.trim()); if (d?.reason === "error") broken("Зв’язок обірвався"); else call?.end(); },
     });
-    if (!alive()) { s.endSession().catch(() => {}); return; }
-    s.setVolume({ volume: 0 });      // the digit itself is never heard
-    convo = s; call = c; ringing(false); began = Date.now(); note("розмова", s.getId());
-    buttons([["Завершити розмову", () => c.end()]]);
-    c.greet(now());
-    const tick = () => {
-      if (!alive()) return; const t = now();
-      c.voice(ear.hear(!!sounding), t); c.tick(t); if (!alive()) return;
-      draw(sounding ? 0.25 + 0.3 * Math.abs(Math.sin(t / 130)) : Math.min(1, ear.level * 7));
-      const sec = Math.floor((Date.now() - began) / 1000); $("time").textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
-      if (!first && sec > 7) { first = 1; if (ear.peak < 0.0015) { if (via === "webrtc") { note("перемикання", "немає звуку"); const x = convo; convo = null; hush(); x?.endSession().catch(() => {}); $("log").replaceChildren(); return connect(++run, "websocket"); } $("hint").textContent = "Не чуємо звуку. Говоріть ближче до телефону."; } }
-      raf = requestAnimationFrame(tick);
-    };
-    tick();
+    if (me !== run) { x.endSession().catch(() => {}); return; }
+    x.setVolume({ volume: 0 }); still(); convo = x; note("розмова", x.getId()); ringing(false); talk(me, ear, s);
   } catch (e) {
-    if (!alive()) return;
+    if (me !== run) return;
     note(`помилка ${via}`, `${e.name || ""} ${e.message || e}`);
-    const kind = { NotAllowedError: "denied", SecurityError: "denied", NotSupportedError: "denied", NotFoundError: "missing", NotReadableError: "dead" }[e.name];
-    if (kind) { run++; return micProblem(kind); }
-    if (via === "webrtc") return connect(++run, "websocket");
+    if (via === "webrtc") return connect(me, ear, "websocket");
     broken();
   }
+}
+function talk(me, ear, s) {
+  const began = Date.now(); let warned = false;
+  const turn = () => { $("meter").className = ""; status(c.phase === "asked" ? "Ваша черга: чи є гречка?" : "Слухаємо вас", ear.an ? "Відповідайте вголос." : "Відповідайте кнопкою."); };
+  const c = (call = new Call({
+    choose(n, x) {
+      const v = CLIPS[n];
+      if (n === 2) return x.greets < 2 && !x.greeted ? v.hello : v.plain;     // “Алло” is greeted first, “Доброго дня” is not
+      if (n === 5) return x.why === "short" || x.played.includes(5) ? v[1] : v[0];
+      if (n === 7) return x.played.includes(7) || x.played.includes(3) ? v[1] : v[0];
+      return v[0];
+    },
+    play(n, clip) { status("Говорить запис", ear.an ? "Можна перебивати." : ""); $("meter").className = "agent-talks"; sound(clip, () => { if (me !== run) return; turn(); c.ended(now()); if (!ear.an && c.phase !== "bye") c.hold(now(), 25000); }); },
+    hush() { hush(); turn(); },
+    log: say,
+    finish(result) { if (me === run) finish(c, ear, result, s, Date.now() - began); },
+  }));
+  buttons([["Завершити розмову", () => c.end()]]);
+  c.greet(now());
+  const tick = () => {
+    if (me !== run) return; const t = now();
+    c.voice(ear.hear(!!sounding), t); c.tick(t); if (me !== run) return;
+    quick(c);
+    if (!warned && ear.an && c.phase === "asked" && !sounding && t - c.lastEnd > 2200 && ear.dead() && !s.words && !taps) {   // the microphone is on, yet not a single sound came
+      warned = true; status("Вас не чути", "Телефон не передає звук із мікрофона. Відповідайте кнопкою. Або закрийте інший дзвінок чи диктофон і спробуйте ще раз."); c.hold(t, 25000);
+    }
+    draw(sounding ? 0.25 + 0.3 * Math.abs(Math.sin(t / 130)) : Math.min(1, ear.level * 7));
+    const sec = Math.floor((Date.now() - began) / 1000); $("time").textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+    raf = requestAnimationFrame(tick);
+  };
+  tick();
 }
 
 /* ---------- result and journal ---------- */
 const KEY = "grechka-journal";
-const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return memory; } };
 let memory = [];
-const write = (a) => { memory = a; try { localStorage.setItem(KEY, JSON.stringify(a)); } catch { /* private window */ } };
-function finish(me, c, ear, [label, next], via, early, ms) {
+const rows = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return memory; } };
+const write = (a) => { memory = a; save(KEY, JSON.stringify(a)); };
+function finish(c, ear, [label, next], s, ms) {
   const waits = c.waits.map((x) => Math.round(x)), avg = waits.length ? waits.reduce((a, b) => a + b, 0) / waits.length : 0;
-  prev = `${c.played.join(",")}; паузи ${waits.join(",") || "-"} мс; ранніх слів ${early}; гучність ${ear.peak.toFixed(3)}/${ear.floor.toFixed(4)}; ${via}; ${label}`;
-  note("підсумок", prev);
-  stop(); $("meter").className = ""; levels.fill(0); draw(0);
+  const deaf = label === "Не відповів" && ear.an && ear.dead() && !taps && !s.words;
+  prev = `${c.played.join(",")}; паузи ${waits.join(",") || "-"} мс; ранніх слів ${s.early}; фраз ${s.words}; кнопок ${taps}; гучність ${ear.peak.toFixed(4)}/${ear.floor.toFixed(4)}; ${s.via}; ${deaf ? "без звуку" : label}; ${PHONE.trim()}`;
+  save("grechka-prev", prev); note("підсумок", prev); ear.close();
+  stop(); $("meter").className = ""; levels.fill(0); draw(0); $("call").className = "done"; window.scrollTo(0, 0);
+  if (deaf) {
+    status("Вас не було чути", "Телефон не передав жодного звуку. Закрийте інший дзвінок чи диктофон, перевірте дозвіл на мікрофон і спробуйте ще раз. Або відповідайте кнопками.");
+    buttons([["Відповідати кнопками", () => start("tap"), true], ["Спробувати з мікрофоном", () => start()], ["Назад", home]]); return;
+  }
   const row = { at: Date.now(), label, next, quote: (c.quote || "").trim(), sec: Math.round(ms / 1000) };
-  write([row, ...read()].slice(0, 200));
-  $("call").className = "done"; window.scrollTo(0, 0);
+  write([row, ...rows()].slice(0, 200));
   status("Дзвінок завершено"); $("result").hidden = false; $("result").replaceChildren(card(row));
   if (avg) $("hint").textContent = `Середня пауза перед відповіддю: ${(avg / 1000).toFixed(1).replace(".", ",")} с`;
-  buttons([["Подзвонити ще раз", start, true], ["До журналу", home]]);
+  buttons([["Подзвонити ще раз", () => start(s.via === "кнопки" ? "tap" : undefined), true], ["До журналу", home]]);
 }
 function card(r) {
   const d = document.createElement("div"), b = document.createElement("b"), p = document.createElement("p"), q = document.createElement("p"); d.className = "card";
@@ -197,24 +232,31 @@ function card(r) {
   const m = document.createElement("small"), t = new Date(r.at), two = (x) => String(x).padStart(2, "0"); m.textContent = `${two(t.getDate())}.${two(t.getMonth() + 1)}, ${two(t.getHours())}:${two(t.getMinutes())} · ${r.sec} с`;
   d.append(b); if (r.next) d.append(p); if (r.quote) d.append(q); d.append(m); return d;
 }
-function journal() {
-  const a = read(); $("journal").replaceChildren(...a.map(card)); $("empty").hidden = !!a.length; $("tools").hidden = !a.length;
-}
+function journal() { const a = rows(); $("journal").replaceChildren(...a.map(card)); $("empty").hidden = !!a.length; $("tools").hidden = !a.length; }
 $("copy").onclick = async (e) => {
-  const t = [["Дата", "Час", "Результат", "Що далі", "Відповідь", "Тривалість, с"], ...read().map((r) => { const d = new Date(r.at); return [d.toLocaleDateString("uk-UA"), d.toLocaleTimeString("uk-UA"), r.label, r.next, r.quote, r.sec]; })].map((x) => x.join("\t")).join("\n");
+  const t = [["Дата", "Час", "Результат", "Що далі", "Відповідь", "Тривалість, с"], ...rows().map((r) => { const d = new Date(r.at); return [d.toLocaleDateString("uk-UA"), d.toLocaleTimeString("uk-UA"), r.label, r.next, r.quote, r.sec]; })].map((x) => x.join("\t")).join("\n");
   try { await navigator.clipboard.writeText(t); e.target.textContent = "Скопійовано"; } catch { e.target.textContent = "Браузер не дав скопіювати"; } setTimeout(() => { e.target.textContent = "Скопіювати таблицею"; }, 1800);
 };
 let sure = 0;
 $("clear").onclick = (e) => { if (!sure) { sure = 1; e.target.textContent = "Точно очистити?"; setTimeout(() => { sure = 0; e.target.textContent = "Очистити"; }, 2500); return; } sure = 0; write([]); e.target.textContent = "Очистити"; journal(); };
-$("start").onclick = start;
-$("listen").onclick = async (e) => {
-  const me = ++demo, b = e.target; hush(); if (b.dataset.on) { delete b.dataset.on; b.textContent = "Послухати фрази"; return; }
-  b.dataset.on = "1"; b.textContent = "Зупинити"; try { await ready(); } catch { b.textContent = "Записи не завантажились"; return; }
-  for (const c of [CLIPS[2].hello, CLIPS[3][0], CLIPS[4][0], CLIPS[5][0], CLIPS[7][1]]) { if (me !== demo) return; await new Promise((r) => sound(c, r)); await new Promise((r) => setTimeout(r, 700)); }
-  if (me === demo) { delete b.dataset.on; b.textContent = "Послухати фрази"; }
-};
+$("start").onclick = () => start();
+
+/* ---------- the three phrases, one by one ---------- */
+const THREE = [["Питання", CLIPS[2].hello], ["Якщо гречка є", CLIPS[3][0]], ["Якщо гречки немає", CLIPS[4][0]]];
+let playing = null;
+function rest() { if (playing) { delete playing.dataset.on; playing = null; } }
+$("phrases").replaceChildren(...THREE.map(([when, c]) => {
+  const b = document.createElement("button"), i = document.createElement("i"), s = document.createElement("span"), h = document.createElement("b");
+  b.type = "button"; b.className = "phrase"; h.textContent = when; s.append(h, c.text); b.append(i, s);
+  b.onclick = async () => {
+    const me = ++demo, same = playing === b; hush(); rest(); if (same) return;
+    playing = b; b.dataset.on = "1"; try { audio(); await load(c); } catch { rest(); s.lastChild.textContent = "Запис не завантажився. Перевірте інтернет."; return; }
+    if (me === demo) sound(c, () => { if (playing === b) rest(); });
+  };
+  return b;
+}));
 addEventListener("pagehide", () => stop());
 let away = 0;
-document.addEventListener("visibilitychange", () => { clearTimeout(away); if (document.hidden) away = setTimeout(() => call?.end(), 4000); });
+document.addEventListener("visibilitychange", () => { clearTimeout(away); if (document.hidden) away = setTimeout(() => call?.end(), 4000); });   // a hidden page must not keep the call running
 if (__TEST__) window.__call = () => call;
 note("версія", VERSION); journal();

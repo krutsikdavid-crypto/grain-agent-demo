@@ -101,7 +101,7 @@ const RESULT = {
   "є": ["Є", "Передзвонить агроном"], later: ["Є", "Є, але поки не продає. Передзвонить агроном"], "умови": ["Є", "Питає про умови. Передзвонить агроном"],
 };
 // silence that ends the phrase, ms: short after a finished thought, longer where people usually go on (“є… а почім берете?”)
-export const HANG = { 2: 240, 3: 380, 4: 320, 5: 380, 6: 260, 7: 260, 8: 230, 9: 230, "умови": 280, later: 320 };
+export const HANG = { 2: 240, 3: 440, 4: 320, 5: 380, 6: 260, 7: 260, 8: 230, 9: 230, "умови": 280, later: 320 };
 const hangOf = (h) => (h ? HANG[h.why] || HANG[h.n] || 300 : 300);
 
 /**
@@ -229,6 +229,8 @@ export class Call {
     this.played.push(n); this.lastClip = clip; this.cur = { n, at: t, until: t + clip.ms };
     this.io.log("agent", clip.text); this.io.play(n, clip);
   }
+  hold(t, ms) { if (this.due) { this.due.at = Math.max(this.due.at, t + ms); this.due.last = this.due.at + 7000; } }
+  tap(text, t) { this.voiceFrom = t; this.lastSpeechEnd = 0; this.turn = this.blank(); this.final(text, t); this.skip = false; }
   greet(t) { this.t0 = t; this.lastClip = this.io.choose(1, {}); this.greets++; this.played.push(1); this.cur = { n: 1, at: t, until: t + this.lastClip.ms }; this.io.log("agent", this.lastClip.text); this.io.play(1, this.lastClip); }
   cut(t) { this.cur = null; this.lastEnd = t; this.io.hush(); }
   /* never cuts a recording that is still sounding */
