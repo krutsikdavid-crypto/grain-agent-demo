@@ -16,13 +16,9 @@ export const CLIPS = {
   8: [{ text: "Так, це автоматичний дзвінок, запис. А передзвонить вам людина.", src: T, from: 20.68, to: 24.62, spare: "zapys/8.mp3?8" }],
   9: [c("9", "Дякую.")],
 };
-// The word “Маєте?” is not in the recordings: it is assembled from the sounds of the same voice, in two takes.
-const MA = "Маєте?", maiete = (k) => ({ ...CLIPS, 2: { plain: c(`${k}2`, `${ASK} ${MA}`), hello: c(`${k}2g`, `${HI} ${ASK} ${MA}`) }, 5: [c(`${k}5`, `Гречка на продаж. ${MA}`), ask] });
 /** The first one is the main one; the others change only what differs. */
 export const VARIANTS = [
   { id: "main", name: "Основний варіант", clips: CLIPS },
-  { id: "maiete", name: "«Маєте?» наприкінці", clips: maiete("m") },
-  { id: "maiete2", name: "«Маєте?», друга спроба", clips: maiete("k") },
   { id: "pytannia", name: "«У вас може бути?» наприкінці", clips: { ...CLIPS, 2: { plain: c("q2", `${ASK} ${MAY}`), hello: c("q2g", `${HI} ${ASK} ${MAY}`) }, 5: [c("q5", `Гречка на продаж. ${MAY}`), c("q5b", MAY)] } },
   { id: "telefon", name: "«Передам ваш телефончик»", clips: { ...CLIPS, 3: [c("t3", "Добре, тоді я ваш телефончик передам нашому агроному, він вам перезвонить. Дякую.")], 4: [c("t4", "Вибачте, дякую.")] } },
   { id: "posiv", name: "Насіння для посіву", clips: { ...CLIPS, 1: [c("n1", HI)], 2: { plain: c("n2", `${SEED} ${MAY}`), hello: c("n2g", `${HI} ${SEED} ${MAY}`) }, 3: [c("n3", "Добре, тоді наш агроном вам перезвонить. Дуже вам дякую.")], 4: [c("t4", "Вибачте, дякую.")],

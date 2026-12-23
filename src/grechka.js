@@ -2,7 +2,7 @@ import { Conversation } from "@elevenlabs/client";
 import { Call, pick } from "./brain.js";
 import { VARIANTS, allOf } from "./sets.js";
 
-const AGENT = "agent_5001mahxdkm7edd8awxcqwartx77", VERSION = "z8";
+const AGENT = "agent_5001mahxdkm7edd8awxcqwartx77", VERSION = "z9";
 const Q = new URLSearchParams(location.search);
 const ORIGIN = __TEST__ ? Q.get("origin") || undefined : undefined;
 const $ = (id) => document.getElementById(id);
