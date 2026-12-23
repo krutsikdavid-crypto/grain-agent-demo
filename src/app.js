@@ -1,8 +1,10 @@
 import { Conversation } from "@elevenlabs/client";
 
 // The voice, model and script live in the agents themselves, so the page never has to change with them.
+const SEED = "agent_1201mahhk0befbj9gces7qvzdssy";
 const CALLS = {
-  hrechka: { name: "Насіння гречки", id: "agent_1201mahhk0befbj9gces7qvzdssy" },
+  seed1: { name: "Варіант 1", id: SEED, vars: { pytannia: "Чи можна у вас купити насіння гречки для посіву?", koly_ye: "Добре, тоді вам передзвонить наш агроном. Дякую!" } },
+  seed2: { name: "Варіант 2", id: SEED, vars: { pytannia: "Чи є у вас насіння гречки для посіву?", koly_ye: "Добре, тоді вам передзвонить наш агроном. Дуже дякую!" } },
   soniashnyk: { name: "Соняшник", id: "agent_4901madgqr4kf7wsw5qyp6tqnndf" },
 };
 const ORIGIN = __TEST__ ? new URLSearchParams(location.search).get("origin") || undefined : undefined;
@@ -103,6 +105,7 @@ async function connect(me, via) {
   try {
     const c = await Conversation.startSession({
       agentId: agent.id,
+      ...(agent.vars ? { dynamicVariables: agent.vars } : {}),
       connectionType: via,
       connectionDelay: { default: 0, android: 600, ios: 0 },
       ...(ORIGIN ? { origin: ORIGIN } : {}),
@@ -160,7 +163,7 @@ async function connect(me, via) {
 function finished() {
   draw(0); levels.fill(0); draw(0); $("meter").className = "";
   status("Розмову завершено", "");
-  buttons([["Поговорити ще раз", () => start(agent), true], ["Інший дзвінок", home]]);
+  buttons([["Поговорити ще раз", () => start(agent), true], ["Інший варіант", home]]);
 }
 function ended(d) {
   run++; convo = null; clearInterval(clock); cancelAnimationFrame(raf);

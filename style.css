@@ -52,3 +52,4 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,Menlo
 .calls h2{font:700 27px/1.2 Bitter,Georgia,serif;margin:0 0 4px}
 .calls p{color:#dfe9ec;margin-bottom:16px}
 .calls .main{display:block;width:100%;padding:17px 18px;font-size:19px;margin:0}
+.wide{display:block;width:100%;margin-top:28px;padding:15px 18px;font-size:18px;font-weight:600}
