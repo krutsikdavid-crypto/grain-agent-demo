@@ -1,14 +1,15 @@
 import { Conversation } from "@elevenlabs/client";
-import { Call } from "./brain.js";
-import { CLIPS, ALL } from "./sets.js";
+import { Call, pick } from "./brain.js";
+import { VARIANTS, allOf } from "./sets.js";
 
-const AGENT = "agent_5001mahxdkm7edd8awxcqwartx77", VERSION = "z7";
+const AGENT = "agent_5001mahxdkm7edd8awxcqwartx77", VERSION = "z8";
 const Q = new URLSearchParams(location.search);
 const ORIGIN = __TEST__ ? Q.get("origin") || undefined : undefined;
 const $ = (id) => document.getElementById(id);
 const ua = navigator.userAgent;
 const INSIDE_APP = /; wv\)|FBAN|FBAV|Instagram|Telegram|Viber|Line\/|GSA\//i.test(ua);
 const PHONE = (/iPhone|iPad/.exec(ua) || /Android/.exec(ua) || ["комп’ютер"])[0] + " " + ((/(?:OS|Android) ([\d_.]+)/.exec(ua) || [])[1] || "") + " " + ((/(CriOS|SamsungBrowser|MiuiBrowser|OPR|YaBrowser|Firefox|FxiOS|Edg|Chrome|Version)\/[\d]+/.exec(ua) || [])[0] || "");
+let V = VARIANTS[0];      // the variant being called
 let run = 0, convo = null, ctx = null, raf = 0, call = null, demo = 0;
 const diag = {};
 const now = () => performance.now();
@@ -47,7 +48,7 @@ async function load(c) {
   const s = store.get(c); c.ms = Math.round(((s.to || s.buf.duration) - s.from) * 1000);
 }
 function audio() { ctx ||= new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" }); if (ctx.state !== "running") ctx.resume().catch(() => {}); return ctx; }
-async function ready() { audio(); await Promise.all(ALL.map(load)); }
+async function ready() { audio(); await Promise.all(allOf(V.clips).map(load)); }
 function hush(ms = 60) { const s = sounding; sounding = null; if (!s) return; s.node.onended = null; s.gain.gain.setTargetAtTime(0, ctx.currentTime, ms / 3000); try { s.node.stop(ctx.currentTime + ms / 1000 + 0.05); } catch { /* finished */ } }
 function sound(c, done) {
   hush(); audio(); const a = store.get(c), node = ctx.createBufferSource(), gain = ctx.createGain(), s = { node, gain };
@@ -129,12 +130,13 @@ function quick(c) {
   $("quick").hidden = !list.length; $("chips").replaceChildren(...list.map((t) => button(t, () => { if (call === c) { taps++; c.tap(t, now()); quick(c); } }, "chip")));
 }
 let taps = 0;
-async function start(mode) {
+async function start(mode, variant) {
+  if (variant) V = variant;
   demo++; await stop(); const me = ++run; taps = 0;
   show("call"); $("time").textContent = ""; $("log").replaceChildren(); $("result").hidden = true; $("meter").className = ""; $("call").className = ""; live = null;
   status("З’єднуємо", mode === "tap" ? "" : "Якщо браузер запитає про мікрофон, натисніть «Дозволити».");
   buttons([["Скасувати", home]]);
-  note("версія", VERSION); note("пристрій", PHONE.trim()); note("всередині застосунку", INSIDE_APP ? "так" : "ні");
+  $("name").textContent = V === VARIANTS[0] ? "Гречка на продаж" : V.name; note("версія", `${VERSION}, ${V.id}`); note("пристрій", PHONE.trim()); note("всередині застосунку", INSIDE_APP ? "так" : "ні");
   let stream = null;
   try {
     audio(); ringing(true); const clips = ready(); clips.catch(() => {});
@@ -155,7 +157,7 @@ async function connect(me, ear, via) {
   try {
     const x = await Conversation.startSession({
       agentId: AGENT, connectionType: via, connectionDelay: { default: 0, android: 0, ios: 0 }, ...(ORIGIN ? { origin: ORIGIN } : {}),
-      dynamicVariables: { storinka: VERSION, poperednii: prev || "-", prystrii: `${PHONE.trim()}; ${diag["мікрофон"] || "-"}; ${INSIDE_APP ? "у застосунку" : "браузер"}`.slice(0, 180) },
+      dynamicVariables: { storinka: `${VERSION} ${V.id}`, poperednii: prev || "-", prystrii: `${PHONE.trim()}; ${diag["мікрофон"] || "-"}; ${INSIDE_APP ? "у застосунку" : "браузер"}`.slice(0, 180) },
       onIncomingEvent: (e) => {
         if (!on()) return;
         if (e.type === "tentative_user_transcript") { s.early++; call.partial((e.tentative_user_transcription_event?.user_transcript || "").trim(), now()); }
@@ -178,13 +180,7 @@ function talk(me, ear, s) {
   const began = Date.now(); let warned = false;
   const turn = () => { $("meter").className = ""; status(c.phase === "asked" ? "Ваша черга: чи є гречка?" : "Слухаємо вас", ear.an ? "Відповідайте вголос." : "Відповідайте кнопкою."); };
   const c = (call = new Call({
-    choose(n, x) {
-      const v = CLIPS[n];
-      if (n === 2) return x.greets < 2 && !x.greeted ? v.hello : v.plain;     // “Алло” is greeted first, “Доброго дня” is not
-      if (n === 5) return x.played.includes(5) ? v[1] : v[0];
-      if (n === 7) return x.played.includes(7) || x.played.includes(3) ? v[1] : v[0];
-      return v[0];
-    },
+    choose: (n, x) => pick(n, x, V.clips),
     play(n, clip) { status("Говорить запис", ear.an ? "Можна перебивати." : ""); $("meter").className = "agent-talks"; sound(clip, () => { if (me !== run) return; turn(); c.ended(now()); if (!ear.an && c.phase !== "bye") c.hold(now(), 25000); }); },
     hush() { hush(); turn(); },
     log: say, unsay() { lastPhrase?.remove(); },      // a phrase cut at its first word is not worth a line
@@ -221,7 +217,7 @@ function finish(c, ear, [label, next], s, ms) {
     status("Вас не було чути", "Телефон не передав жодного звуку. Закрийте інший дзвінок чи диктофон, перевірте дозвіл на мікрофон і спробуйте ще раз. Або відповідайте кнопками.");
     buttons([["Відповідати кнопками", () => start("tap"), true], ["Спробувати з мікрофоном", () => start()], ["Назад", home]]); return;
   }
-  const row = { at: Date.now(), label, next, quote: (c.quote || "").trim(), sec: Math.round(ms / 1000) };
+  const row = { v: V === VARIANTS[0] ? "" : V.name, at: Date.now(), label, next, quote: (c.quote || "").trim(), sec: Math.round(ms / 1000) };
   write([row, ...rows()].slice(0, 200));
   status("Дзвінок завершено"); $("result").hidden = false; $("result").replaceChildren(card(row));
   if (avg) $("hint").textContent = `Середня пауза перед відповіддю: ${(avg / 1000).toFixed(1).replace(".", ",")} с`;
@@ -230,7 +226,7 @@ function finish(c, ear, [label, next], s, ms) {
 function card(r) {
   const d = document.createElement("div"), b = document.createElement("b"), p = document.createElement("p"), q = document.createElement("p"); d.className = "card";
   b.textContent = { Є: "Гречка є", Немає: "Гречки немає" }[r.label] || r.label; b.dataset.kind = r.label === "Є" ? "yes" : "no"; p.textContent = r.next; q.className = "quote"; q.textContent = r.quote ? `«${r.quote.replace(/[.…]+$/, "")}»` : "";
-  const m = document.createElement("small"), t = new Date(r.at), two = (x) => String(x).padStart(2, "0"); m.textContent = `${two(t.getDate())}.${two(t.getMonth() + 1)}, ${two(t.getHours())}:${two(t.getMinutes())} · ${r.sec} с`;
+  const m = document.createElement("small"), t = new Date(r.at), two = (x) => String(x).padStart(2, "0"); m.textContent = `${two(t.getDate())}.${two(t.getMonth() + 1)}, ${two(t.getHours())}:${two(t.getMinutes())} · ${r.sec} с${r.v ? ` · ${r.v}` : ""}`;
   d.append(b); if (r.next) d.append(p); if (r.quote) d.append(q); d.append(m); return d;
 }
 function journal() { const a = rows(); $("journal").replaceChildren(...a.map(card)); $("empty").hidden = !!a.length; $("tools").hidden = !a.length; }
@@ -240,13 +236,13 @@ $("copy").onclick = async (e) => {
 };
 let sure = 0;
 $("clear").onclick = (e) => { if (!sure) { sure = 1; e.target.textContent = "Точно очистити?"; setTimeout(() => { sure = 0; e.target.textContent = "Очистити"; }, 2500); return; } sure = 0; write([]); e.target.textContent = "Очистити"; journal(); };
-$("start").onclick = () => start();
+$("start").onclick = () => start(undefined, VARIANTS[0]);
 
-/* ---------- the three phrases, one by one ---------- */
-const THREE = [["Початок розмови", CLIPS[2].hello], ["Якщо гречка є", CLIPS[3][0]], ["Якщо гречки немає", CLIPS[4][0]]];
+/* ---------- the phrases of every variant, one by one ---------- */
 let playing = null;
 function rest() { if (playing) { delete playing.dataset.on; playing = null; } }
-$("phrases").replaceChildren(...THREE.map(([when, c]) => {
+const three = (v) => [["Початок розмови", v.clips[2].hello], ["Якщо гречка є", v.clips[3][0]], ["Якщо гречки немає", v.clips[4][0]]];
+function phrase([when, c]) {
   const b = document.createElement("button"), i = document.createElement("i"), s = document.createElement("span"), h = document.createElement("b");
   b.type = "button"; b.className = "phrase"; h.textContent = when; s.append(h, c.text); b.append(i, s);
   b.onclick = async () => {
@@ -255,6 +251,12 @@ $("phrases").replaceChildren(...THREE.map(([when, c]) => {
     if (me === demo) sound(c, () => { if (playing === b) rest(); });
   };
   return b;
+}
+const MAIN = three(VARIANTS[0]);
+$("phrases").replaceChildren(...MAIN.map(phrase));
+$("variants").replaceChildren(...VARIANTS.slice(1).map((v) => {
+  const box = document.createElement("section"), h = document.createElement("h3"), own = three(v).filter(([, c], i) => c !== MAIN[i][1]);   // only what differs from the main one
+  box.className = "variant"; h.textContent = v.name; box.append(h, ...own.map(phrase), button("Подзвонити", () => start(undefined, v))); return box;
 }));
 addEventListener("pagehide", () => stop());
 let away = 0;
